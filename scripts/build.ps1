@@ -34,6 +34,13 @@ function Enter-MsvcEnvironment {
 
 Enter-MsvcEnvironment
 
+# A clone made without --recursive has empty submodule folders: fetch them before configuring.
+if (-not (Test-Path (Join-Path $root 'third_party\tracktion_engine\modules\juce\CMakeLists.txt')) -or
+    -not (Test-Path (Join-Path $root 'third_party\cdaw-plugins\CMakeLists.txt'))) {
+    Write-Host 'Third-party sources missing: running scripts\bootstrap.ps1'
+    & (Join-Path $PSScriptRoot 'bootstrap.ps1')
+}
+
 # Make sure freshly installed tools are visible even in an old shell.
 foreach ($p in @("$env:ProgramFiles\CMake\bin", "$env:LOCALAPPDATA\Microsoft\WinGet\Links")) {
     if ((Test-Path $p) -and ($env:Path -notlike "*$p*")) { $env:Path = "$p;$env:Path" }
