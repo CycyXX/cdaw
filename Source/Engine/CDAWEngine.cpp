@@ -174,6 +174,41 @@ namespace cdaw
     }
 
     //==============================================================================
+    // Tracktion enables and opens every MIDI output it finds. Opening Windows' "Microsoft GS Wavetable
+    // Synth" sometimes crashes inside AudioSes.dll (seen on Windows 11 build 26300, at first start, while
+    // the ASIO interface changed sample rate). CDAW has its own instruments, so it's disabled, once per
+    // GS synth: Tracktion saves "enabled" for every device itself, so a saved setting isn't the user's
+    // choice, but whatever Settings says after this one-time step is.
+    static void disableMicrosoftGSSynthByDefault (te::PropertyStorage& storage)
+    {
+       #if JUCE_WINDOWS
+        auto& props = storage.getPropertiesFile();
+
+        for (auto& info : juce::MidiOutput::getAvailableDevices())
+        {
+            if (! info.name.containsIgnoreCase ("Microsoft GS "))
+                continue;
+
+            const auto doneKey = "cdawDisabledByDefault_" + info.name;
+
+            if (props.getBoolValue (doneKey))
+                continue;
+
+            auto n = storage.getXmlPropertyItem (te::SettingID::midiout, info.name);
+            if (n == nullptr)
+                n = std::make_unique<juce::XmlElement> ("SETTINGS");
+
+            n->setAttribute ("enabled", false);
+            storage.setXmlPropertyItem (te::SettingID::midiout, info.name, *n);
+            props.setValue (doneKey, true);
+            juce::Logger::writeToLog ("MIDI out disabled by default: " + info.name);
+        }
+       #else
+        juce::ignoreUnused (storage);
+       #endif
+    }
+
+    //==============================================================================
     CDAWEngine::CDAWEngine (AppSettings& s) : settings (s)
     {
         auto ui = std::make_unique<CDAWUIBehaviour>();
@@ -191,6 +226,7 @@ namespace cdaw
 
         // Register filtered device types, then open the saved device (falling back safely).
         registerAudioDeviceTypes (engine->getDeviceManager().deviceManager);
+        disableMicrosoftGSSynthByDefault (engine->getPropertyStorage());
         engine->getDeviceManager().initialise (te::DeviceManager::defaultNumChannelsToOpen,
                                                te::DeviceManager::defaultNumChannelsToOpen);
 
