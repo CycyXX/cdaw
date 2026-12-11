@@ -7,7 +7,13 @@ namespace cdaw
         juce::PropertiesFile::Options options;
         options.applicationName     = "CDAW";
         options.filenameSuffix      = ".settings";
-        options.folderName          = "CDAW";
+       #if JUCE_LINUX
+    // JUCE puts the folder straight under $HOME on Linux; keep it beside the
+    // rest of CDAW's data in ~/.config/CDAW.
+    options.folderName          = ".config/CDAW";
+   #else
+    options.folderName          = "CDAW";
+   #endif
         options.osxLibrarySubFolder = "Application Support";
         options.storageFormat       = juce::PropertiesFile::storeAsXML;
         options.millisecondsBeforeSaving = 2000;
