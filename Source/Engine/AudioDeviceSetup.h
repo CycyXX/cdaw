@@ -46,6 +46,36 @@ namespace cdaw
             Elsewhere it returns none. */
         std::optional<JackInterface> findJackInterface();
 
+        /** One entry of the Audio > Buffer Size menu. */
+        struct BufferSizeChoice
+        {
+            int samples = 0;
+            bool available = false;     // the device or audio server can run at this size
+            bool current = false;
+        };
+
+        /** The sizes the menu offers: 32 to 2048 samples, plus the current size if it isn't one of those (a
+            driver may run at 480). `serverChoosesSize`: the audio server (PipeWire, through JACK) takes any size
+            from its client, so all are available; otherwise only the sizes in `deviceSizes` are. Pure. */
+        std::vector<BufferSizeChoice> bufferSizeChoices (const juce::Array<int>& deviceSizes, int currentSize, bool serverChoosesSize);
+
+        /** The menu's entries for the open device (empty when none is open). */
+        std::vector<BufferSizeChoice> getBufferSizeChoices (juce::AudioDeviceManager&);
+
+        /** PIPEWIRE_QUANTUM's form of a cycle: "256/48000". Pure. */
+        juce::String pipewireQuantum (int samples, double sampleRate);
+
+        /** Linux: the buffer size the next JACK client asks PipeWire for (PIPEWIRE_QUANTUM, read when a client
+            opens). `overrideEnvironment` false leaves a value the user set in the environment. Elsewhere it
+            does nothing. */
+        void requestJackBufferSize (int samples, double sampleRate, bool overrideEnvironment);
+
+        /** Runs the open device at another buffer size (JACK: asks PipeWire and reopens the device; other
+            drivers: through JUCE's device setup). When the open device is the chosen one, the size is kept for
+            the next start. Returns an error, or "" when the device runs again. The size the device ended up with
+            can differ (another program may hold PipeWire at a smaller one): ask the device. */
+        juce::String setBufferSize (juce::AudioDeviceManager&, AppSettings&, int samples);
+
         /** The open device as a DEVICESETUP element (type, output, input, rate, buffer), or null. */
         std::unique_ptr<juce::XmlElement> describeOpenDevice (juce::AudioDeviceManager&);
 

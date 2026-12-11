@@ -11,8 +11,9 @@ Before you start:
 
 ## M0: engine and audio device
 - [ ] CDAW starts on ASIO with "Yamaha Steinberg USB ASIO" at 48 kHz.
-- [ ] Options > Audio Settings shows the device; "Show ASIO control panel" opens the Yamaha panel.
+- [ ] Audio > Audio Settings shows the device; "Show ASIO control panel" opens the Yamaha panel.
 - [ ] Switch to Windows Audio (WASAPI) and back; restart CDAW; the last choice is kept.
+- [ ] Audio > Buffer Size: the current size is ticked; another size runs the device at it (status bar and log say so), and it is kept after a restart. Linux (JACK): all sizes can be picked; sizes a driver lacks are greyed out.
 - [ ] Debug > Open plugin from file: Archetype Nolly X opens and its GUI looks sharp.
 
 ## M1: arrangement and files

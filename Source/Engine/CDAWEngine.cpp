@@ -225,6 +225,13 @@ namespace cdaw
                                                std::move (ui),
                                                std::move (behaviour));
 
+        // The buffer size chosen in the Audio menu, for a JACK device (PipeWire takes it from the client that opens).
+        // A PIPEWIRE_QUANTUM the user set in the environment wins for this first open.
+        if (auto chosen = AudioDeviceSetup::getPreferredDevice (settings);
+            chosen != nullptr && chosen->getStringAttribute ("deviceType") == "JACK")
+            AudioDeviceSetup::requestJackBufferSize (chosen->getIntAttribute ("audioDeviceBufferSize"),
+                                                     chosen->getDoubleAttribute ("audioDeviceRate"), false);
+
         // Register filtered device types, then open the saved device (falling back safely).
         registerAudioDeviceTypes (engine->getDeviceManager().deviceManager);
         disableMicrosoftGSSynthByDefault (engine->getPropertyStorage());

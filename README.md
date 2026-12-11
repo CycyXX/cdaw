@@ -429,14 +429,16 @@ script (`cmake -P scripts/bootstrap.cmake`), read `third_party\tracktion_engine\
   If your interface can't be opened (at startup, or because it stopped while CDAW was running), CDAW
   uses another device, says so in the status bar, and switches back by itself once the interface is
   available again: when a device is plugged in, or when you come back to CDAW (e.g. after closing
-  Cubase). **File > Reconnect Audio Device** does that at once. Only a device you pick in the audio
+  Cubase). **Audio > Reconnect Audio Device** does that at once. Only a device you pick in the audio
   settings becomes your choice; stand-ins never replace it.
 - **CDAW stops responding**: if the main thread is stuck for 15 s, the log (`%APPDATA%\CDAW\Logs`)
   says what CDAW was doing and in which plugin or driver it's waiting.
 - **Doubled dry guitar while monitoring**: turn off direct monitoring in dspMixFx.
 - **A plugin crashed CDAW**: on the next start CDAW offers to disable it. Re-enable it in
   Preferences > Plugins.
-- **Crackles at small buffer sizes**: use the RelWithDebInfo or Release build, the High
+- **Crackles at small buffer sizes**: pick a larger one in **Audio > Buffer Size** (32 to 2048 samples, with the
+  latency of each; on Linux CDAW asks PipeWire, on other drivers the device must offer the size, e.g. the Yamaha
+  panel for ASIO). The choice is kept for the next start. Also use the RelWithDebInfo or Release build, the High
   Performance power plan, and turn off USB selective suspend.
 
 ## Contributing

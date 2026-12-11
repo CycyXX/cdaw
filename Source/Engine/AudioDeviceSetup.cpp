@@ -3,6 +3,7 @@
 #include "Shared/LookAndFeel/Palette.h"
 
 #if JUCE_LINUX
+ #include <cstdlib>
  #include <dlfcn.h>
  #include <jack/jack.h>
 #endif
@@ -114,6 +115,48 @@ namespace cdaw::AudioDeviceSetup
         return result;
     }
 
+    juce::String pipewireQuantum (int samples, double sampleRate)
+    {
+        return juce::String (samples) + "/" + juce::String (juce::roundToInt (sampleRate > 0.0 ? sampleRate : 48000.0));
+    }
+
+    void requestJackBufferSize (int samples, double sampleRate, bool overrideEnvironment)
+    {
+       #if JUCE_LINUX
+        if (samples > 0)
+            ::setenv ("PIPEWIRE_QUANTUM", pipewireQuantum (samples, sampleRate).toRawUTF8(), overrideEnvironment ? 1 : 0);
+       #else
+        juce::ignoreUnused (samples, sampleRate, overrideEnvironment);
+       #endif
+    }
+
+    std::vector<BufferSizeChoice> bufferSizeChoices (const juce::Array<int>& deviceSizes, int currentSize, bool serverChoosesSize)
+    {
+        std::vector<BufferSizeChoice> choices;
+
+        for (int samples : { 32, 64, 128, 256, 512, 1024, 2048 })
+            choices.push_back ({ samples, serverChoosesSize || deviceSizes.contains (samples), samples == currentSize });
+
+        if (currentSize > 0 && std::none_of (choices.begin(), choices.end(), [&] (auto& c) { return c.samples == currentSize; }))
+        {
+            choices.push_back ({ currentSize, true, true });
+            std::sort (choices.begin(), choices.end(), [] (auto& a, auto& b) { return a.samples < b.samples; });
+        }
+
+        return choices;
+    }
+
+    std::vector<BufferSizeChoice> getBufferSizeChoices (juce::AudioDeviceManager& adm)
+    {
+        auto* device = adm.getCurrentAudioDevice();
+
+        if (device == nullptr)
+            return {};
+
+        return bufferSizeChoices (device->getAvailableBufferSizes(), device->getCurrentBufferSizeSamples(),
+                                  device->getTypeName() == "JACK");
+    }
+
     std::optional<JackInterface> findJackInterface()
     {
        #if JUCE_LINUX
@@ -195,6 +238,10 @@ namespace cdaw::AudioDeviceSetup
                     xml.setAttribute (attribute, channelsFrom->getStringAttribute (attribute));
 
         limitSoundServerChannels (xml);
+
+        // JACK has no buffer size to set: the client asks PipeWire for one when it opens.
+        if (typeName == "JACK")
+            requestJackBufferSize (bufferSize, rate, true);
 
         auto error = adm.initialise (te::DeviceManager::defaultNumChannelsToOpen,
                                      te::DeviceManager::defaultNumChannelsToOpen,
@@ -428,6 +475,34 @@ namespace cdaw::AudioDeviceSetup
     bool areSettingsShowing()
     {
         return settingsShowing > 0 || juce::Time::getMillisecondCounterHiRes() / 1000.0 - settingsClosedAt < 2.0;
+    }
+
+    juce::String setBufferSize (juce::AudioDeviceManager& adm, AppSettings& settings, int samples)
+    {
+        auto* device = adm.getCurrentAudioDevice();
+
+        if (device == nullptr)
+            return "No audio device is open.";
+
+        auto setup = adm.getAudioDeviceSetup();
+
+        if (device->getTypeName() == "JACK")
+            requestJackBufferSize (samples, device->getCurrentSampleRate(), true);
+
+        setup.bufferSize = samples;
+        auto error = adm.setAudioDeviceSetup (setup, true);
+
+        if (error.isEmpty())
+        {
+            // The chosen device keeps the size for the next start (a stand-in's size isn't a choice).
+            if (auto preferred = getPreferredDevice (settings); preferred != nullptr && isOpen (adm, *preferred))
+            {
+                preferred->setAttribute ("audioDeviceBufferSize", samples);
+                settings.setXml (preferredDeviceKey, preferred.get());
+            }
+        }
+
+        return error;
     }
 
     juce::String ensureDefaultDevice (te::Engine& engine, AppSettings& settings)

@@ -114,8 +114,8 @@ namespace cdaw
             case CommandIDs::saveNewVersion:      set ("Save New Version...", "Save as the next numbered version (Song_02, Song_03 ...) beside this one, with a note on what changed", CommandCategories::file, hasSession); info.addDefaultKeypress ('s', ctrl | alt); break;
             case CommandIDs::saveAsTemplate:      set ("Save as Template...", "Save this project's tracks, routing and plugins (without clips) as a template for new projects", CommandCategories::file, hasSession); break;
             case CommandIDs::revealProjectFolder: set ("Show Project Folder", "Open the project folder in Explorer", CommandCategories::file, hasSession); break;
-            case CommandIDs::showAudioSettings:   set ("Audio Settings...", "Audio device, sample rate and buffer size", CommandCategories::file); break;
-            case CommandIDs::reconnectAudioDevice: set ("Reconnect Audio Device", "Open the chosen audio interface again (e.g. after another program released it)", CommandCategories::file); break;
+            case CommandIDs::showAudioSettings:   set ("Audio Settings...", "Audio device, sample rate and channels", CommandCategories::audio); break;
+            case CommandIDs::reconnectAudioDevice: set ("Reconnect Audio Device", "Open the chosen audio interface again (e.g. after another program released it)", CommandCategories::audio); break;
             case CommandIDs::showPreferences:     set ("Preferences...", "Audio, MIDI, recording, plugins and shortcuts", CommandCategories::file); info.addDefaultKeypress (',', ctrl); break;
             case CommandIDs::importAudio:         set ("Import Audio...", "Import audio files at the playhead", CommandCategories::file, hasSession); info.addDefaultKeypress ('i', ctrl); break;
             case CommandIDs::importMidi:          set ("Import MIDI File...", "Import a MIDI file at the playhead", CommandCategories::file, hasSession); info.addDefaultKeypress ('i', ctrl | shift); break;

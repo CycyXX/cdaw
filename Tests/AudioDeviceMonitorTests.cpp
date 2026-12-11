@@ -259,6 +259,58 @@ namespace cdaw::test
                 expect (! AudioDeviceSetup::pickJackInterface ({}, {}).has_value());
             }
 
+            beginTest ("Audio > Buffer Size offers the sizes the device can run");
+            {
+                using AudioDeviceSetup::bufferSizeChoices;
+
+                auto samplesOf = [] (const std::vector<AudioDeviceSetup::BufferSizeChoice>& choices, bool wantAvailable)
+                {
+                    juce::Array<int> sizes;
+
+                    for (auto& c : choices)
+                        if (c.available == wantAvailable)
+                            sizes.add (c.samples);
+
+                    return sizes;
+                };
+
+                // An audio server (PipeWire through JACK) takes any size; the one it runs at is ticked.
+                auto server = bufferSizeChoices ({ 128 }, 128, true);
+                expectEquals ((int) server.size(), 7);
+                expectEquals (samplesOf (server, true).size(), 7);
+                expectEquals (samplesOf (server, false).size(), 0);
+
+                int ticked = 0, tickedSamples = 0;
+
+                for (auto& c : server)
+                    if (c.current)
+                    {
+                        ++ticked;
+                        tickedSamples = c.samples;
+                    }
+
+                expectEquals (ticked, 1);
+                expectEquals (tickedSamples, 128);
+
+                // A driver offers its own sizes: the others are greyed out.
+                auto driver = bufferSizeChoices ({ 64, 128, 256 }, 256, false);
+                expect (samplesOf (driver, true) == juce::Array<int> (64, 128, 256));
+
+                // A size outside the list (480) is shown, in order, ticked, and can be picked again.
+                auto odd = bufferSizeChoices ({ 480 }, 480, false);
+                expectEquals ((int) odd.size(), 8);
+                expectEquals (odd[4].samples, 480);
+                expect (odd[4].current && odd[4].available);
+
+                // No device, no ticks.
+                for (auto& c : bufferSizeChoices ({}, 0, false))
+                    expect (! c.current && ! c.available);
+
+                expectEquals (AudioDeviceSetup::pipewireQuantum (256, 48000.0), juce::String ("256/48000"));
+                expectEquals (AudioDeviceSetup::pipewireQuantum (64, 0.0), juce::String ("64/48000"));     // unknown rate: 48 kHz
+                expectEquals (AudioDeviceSetup::pipewireQuantum (128, 44100.4), juce::String ("128/44100"));
+            }
+
             // Last: the settings count as showing for 2 s (real time) after they close.
             beginTest ("Nothing changes while the device settings are open");
             {

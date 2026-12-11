@@ -1123,9 +1123,38 @@ namespace cdaw
     }
 
     //==============================================================================
+    /** Audio > Buffer Size: runs the device at that size and says what it ended up with. */
+    static void applyBufferSize (int samples)
+    {
+        auto& ctx = AppContext::get();
+        auto& adm = ctx.engine().getDeviceManager().deviceManager;
+
+        auto say = [&ctx] (const juce::String& message)
+        {
+            juce::Logger::writeToLog ("Audio device: " + message);
+
+            if (ctx.postStatus)
+                ctx.postStatus (message);
+        };
+
+        if (auto error = AudioDeviceSetup::setBufferSize (adm, ctx.settings, samples); error.isNotEmpty())
+        {
+            say ("Couldn't change the buffer size to " + juce::String (samples) + " samples: " + error);
+            return;
+        }
+
+        auto message = "Buffer size " + juce::String (samples) + " samples: " + AudioDeviceSetup::describeCurrentDevice (ctx.engine());
+
+        if (auto* device = adm.getCurrentAudioDevice(); device != nullptr && device->getCurrentBufferSizeSamples() != samples)
+            message += ". The audio server kept " + juce::String (device->getCurrentBufferSizeSamples())
+                       + " samples: another program may need that size.";
+
+        say (message);
+    }
+
     juce::StringArray MainComponent::getMenuBarNames()
     {
-        return { "File", "Edit", "Transport", "Track", "View", "Plugins" };
+        return { "File", "Edit", "Transport", "Track", "View", "Audio", "Plugins" };
     }
 
     juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
@@ -1159,7 +1188,7 @@ namespace cdaw
             add ({ CommandIDs::saveAsTemplate, CommandIDs::revealProjectFolder, CommandIDs::locateMissingFiles,
                    0, CommandIDs::importAudio, CommandIDs::importMidi, CommandIDs::importDawProject, CommandIDs::importCubaseProject,
                    0, CommandIDs::exportMixdown, CommandIDs::exportStems, CommandIDs::exportMidi, CommandIDs::exportDawProject,
-                   0, CommandIDs::showAudioSettings, CommandIDs::reconnectAudioDevice, CommandIDs::showPreferences,
+                   0, CommandIDs::showPreferences,
                    0, juce::StandardApplicationCommandIDs::quit });
         }
         else if (index == 1)
@@ -1221,6 +1250,26 @@ namespace cdaw
                    CommandIDs::zoomInVertical, CommandIDs::zoomOutVertical });
         }
         else if (index == 5)
+        {
+            add ({ CommandIDs::showAudioSettings });
+
+            // Buffer size: smaller is less latency and more CPU. The device runs again at once.
+            auto& adm = ctx.engine().getDeviceManager().deviceManager;
+            const auto choices = AudioDeviceSetup::getBufferSizeChoices (adm);
+            const double rate = adm.getCurrentAudioDevice() != nullptr ? adm.getCurrentAudioDevice()->getCurrentSampleRate() : 48000.0;
+
+            juce::PopupMenu sizes;
+
+            for (auto& c : choices)
+            {
+                const auto label = juce::String (c.samples) + " samples  (" + juce::String (c.samples * 1000.0 / juce::jmax (1.0, rate), 1) + " ms)";
+                sizes.addItem (label, c.available, c.current, [samples = c.samples] { applyBufferSize (samples); });
+            }
+
+            m.addSubMenu ("Buffer Size", sizes, ! choices.empty());
+            add ({ CommandIDs::reconnectAudioDevice });
+        }
+        else if (index == 6)
         {
             add ({ CommandIDs::showPluginManager, 0, CommandIDs::openPluginFromFile, 0, CommandIDs::checkPluginUpdates });
         }
