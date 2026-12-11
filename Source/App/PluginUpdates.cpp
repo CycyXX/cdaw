@@ -2,6 +2,10 @@
 #include "PluginsVersion.h"
 #include <thread>
 
+#if JUCE_LINUX
+ #include <unistd.h>
+#endif
+
 namespace cdaw::PluginUpdates
 {
     namespace
@@ -71,7 +75,7 @@ namespace cdaw::PluginUpdates
     {
         for (auto folder = exe.getParentDirectory(); ; folder = folder.getParentDirectory())
         {
-            if (folder.getChildFile ("Update-Plugins.bat").existsAsFile() && submoduleOf (folder).isDirectory())
+            if (folder.getChildFile ("scripts/update-plugins.cmake").existsAsFile() && submoduleOf (folder).isDirectory())
                 return folder;
 
             if (folder.isRoot() || folder == folder.getParentDirectory())
@@ -88,7 +92,7 @@ namespace cdaw::PluginUpdates
     {
         auto plugins = submoduleOf (sourceFolder);
         if (! plugins.getChildFile (".git").exists())
-            return failed ("CDAW's copy of the plugins is missing (" + plugins.getFullPathName() + "). Run scripts\\bootstrap.ps1.");
+            return failed ("CDAW's copy of the plugins is missing (" + plugins.getFullPathName() + "). Run: cmake -P scripts/bootstrap.cmake");
 
         auto changed = git (plugins, { "status", "--porcelain", "--ignore-submodules" });
         if (! changed.ok)
@@ -125,7 +129,7 @@ namespace cdaw::PluginUpdates
 
         auto onMain = [&] { return current.ok && git (plugins, { "merge-base", "--is-ancestor", current.output, "FETCH_HEAD" }).ok; };
 
-        // A shallow copy (as scripts\bootstrap.ps1 makes) can hold this CDAW's commit and main's as
+        // A shallow copy (as scripts/bootstrap.cmake makes) can hold this CDAW's commit and main's as
         // unconnected pieces of history, or not hold this CDAW's commit at all: fetch the rest once.
         if (! onMain() && git (plugins, { "rev-parse", "--is-shallow-repository" }).output == "true")
         {
@@ -157,13 +161,64 @@ namespace cdaw::PluginUpdates
         return s;
     }
 
-    bool startUpdate (const juce::File& sourceFolder)
+    juce::String updateScriptName()
     {
        #if JUCE_WINDOWS
-        auto script = sourceFolder.getChildFile ("Update-Plugins.bat");
-        return script.existsAsFile() && script.startAsProcess ("-Restart");
+        return "Update-Plugins.bat";
        #else
-        juce::ignoreUnused (sourceFolder);
+        return "Update-Plugins.sh";
+       #endif
+    }
+
+    bool startUpdate (const juce::File& sourceFolder)
+    {
+        auto script = sourceFolder.getChildFile (updateScriptName());
+
+        if (! script.existsAsFile())
+            return false;
+
+       #if JUCE_WINDOWS
+        // A .bat opens its own console.
+        return script.startAsProcess ("-Restart");
+       #elif JUCE_LINUX
+        // The script waits for this process to end, rebuilds and starts CDAW again. It runs in a terminal
+        // window, so its progress is on screen and a failure can be read: whichever of the usual terminals
+        // is installed, the desktop's own choice (xdg-terminal-exec) first.
+        const juce::StringArray command { script.getFullPathName(), "--restart", juce::String (::getpid()) };
+        const struct { const char* terminal; const char* execute; } terminals[] = {
+            { "xdg-terminal-exec", nullptr }, { "ptyxis", "--" },     { "gnome-terminal", "--" },
+            { "kgx", "-e" },                  { "konsole", "-e" },    { "xfce4-terminal", "-x" },
+            { "x-terminal-emulator", "-e" },  { "xterm", "-e" } };
+
+        const auto searchPath = juce::StringArray::fromTokens (juce::SystemStats::getEnvironmentVariable ("PATH", {}), ":", "");
+
+        for (auto& t : terminals)
+        {
+            juce::File found;
+
+            for (auto& folder : searchPath)
+                if (auto candidate = juce::File (folder).getChildFile (t.terminal); candidate.existsAsFile())
+                {
+                    found = candidate;
+                    break;
+                }
+
+            if (found == juce::File())
+                continue;
+
+            juce::StringArray full { found.getFullPathName() };
+            if (t.execute != nullptr)
+                full.add (t.execute);
+            full.addArray (command);
+
+            // Detached: this CDAW is about to quit, and the terminal must outlive it.
+            juce::ChildProcess process;
+            if (process.start (full, 0))
+                return true;
+        }
+
+        return false;
+       #else
         return false;
        #endif
     }

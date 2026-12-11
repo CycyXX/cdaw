@@ -31,6 +31,22 @@ namespace cdaw
         return f;
     }
 
+    juce::File AppSettings::getDefaultVst3Folder()
+    {
+       #if JUCE_WINDOWS
+        return juce::File::getSpecialLocation (juce::File::globalApplicationsDirectory).getChildFile ("Common Files\\VST3");
+       #else
+        // JUCE knows the usual folders of each system (and honours VST3_PATH): the first that exists.
+        auto paths = juce::VST3PluginFormat().getDefaultLocationsToSearch();
+
+        for (int i = 0; i < paths.getNumPaths(); ++i)
+            if (paths[i].isDirectory())
+                return paths[i];
+
+        return paths.getNumPaths() > 0 ? paths[0] : juce::File::getSpecialLocation (juce::File::userHomeDirectory);
+       #endif
+    }
+
     juce::File AppSettings::getLogsFolder()
     {
         auto f = getSettingsFolder().getChildFile ("Logs");

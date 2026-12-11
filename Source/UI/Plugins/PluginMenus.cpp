@@ -183,7 +183,7 @@ namespace cdaw::PluginMenus
             {
                 info.setText ("Plugins are scanned in a separate process, so a crashing plugin cannot take CDAW down. "
                               "Use Options > \"Scan for new or updated VST3 plug-ins\". Default folder: "
-                              "C:\\Program Files\\Common Files\\VST3", juce::dontSendNotification);
+                              + AppSettings::getDefaultVst3Folder().getFullPathName(), juce::dontSendNotification);
                 info.setColour (juce::Label::textColourId, Palette::textDim);
                 addAndMakeVisible (info);
                 addAndMakeVisible (list);

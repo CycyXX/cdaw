@@ -8,7 +8,7 @@
 namespace cdaw::test
 {
     /** A plugin's VST3 from this build tree (built or not).
-        The tests run from build/<preset>/Tests/CDAW_Tests_artefacts/<config>/CDAW_Tests.exe. */
+        The tests run from build/<preset>/Tests/CDAW_Tests_artefacts/<config>/CDAW_Tests (.exe on Windows). */
     inline juce::File findPluginVst3 (const juce::String& folder, const juce::String& bundle)
     {
         auto config = juce::File::getSpecialLocation (juce::File::currentExecutableFile).getParentDirectory();

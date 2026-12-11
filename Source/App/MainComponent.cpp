@@ -924,7 +924,7 @@ namespace cdaw
 
             case State::localChanges:
                 tell (juce::MessageBoxIconType::InfoIcon,
-                      "third_party\\cdaw-plugins has uncommitted changes, which an update would mix up with the new version. "
+                      "third_party/cdaw-plugins has uncommitted changes, which an update would mix up with the new version. "
                       "Commit them in cdaw-plugins, or discard them, then check again.");
                 return;
 
@@ -955,7 +955,7 @@ namespace cdaw
         message << "\nUpdate and Restart closes CDAW, rebuilds it with the new plugins in a console window "
                    "(usually a few minutes) and starts it again. The new plugin version is left staged in CDAW's git, "
                    "to commit like your other changes.\n\n"
-                   "The VST3s in Cubase aren't changed: update those with Install-Plugins.bat in cdaw-plugins.";
+                   "The VST3s installed for other hosts (Cubase and the like) aren't changed: update those with the installer in cdaw-plugins.";
 
         juce::Component::SafePointer<MainComponent> self (this);
         auto options = juce::MessageBoxOptions::makeOptionsOkCancel (juce::MessageBoxIconType::QuestionIcon, title, message,
@@ -980,7 +980,7 @@ namespace cdaw
                 if (self != nullptr)
                     juce::AlertWindow::showAsync (juce::MessageBoxOptions::makeOptionsOk (juce::MessageBoxIconType::WarningIcon,
                         "Check for Plugin Updates",
-                        "Couldn't start Update-Plugins.bat in " + source.getFullPathName() + ". CDAW stays open.",
+                        "Couldn't start " + PluginUpdates::updateScriptName() + " in " + source.getFullPathName() + ". CDAW stays open.",
                         "OK", self.getComponent()), nullptr);
             });
         });
@@ -991,7 +991,7 @@ namespace cdaw
         if (getSession() == nullptr)
             return;
 
-        chooser = std::make_unique<juce::FileChooser> ("Open VST3 plugin", juce::File ("C:\\Program Files\\Common Files\\VST3"), "*.vst3");
+        chooser = std::make_unique<juce::FileChooser> ("Open VST3 plugin", AppSettings::getDefaultVst3Folder(), "*.vst3");
         chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles
                                 | juce::FileBrowserComponent::canSelectDirectories,
                               [this] (const juce::FileChooser& fc)

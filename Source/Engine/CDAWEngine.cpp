@@ -239,21 +239,31 @@ namespace cdaw
         engine->getDeviceManager().addChangeListener (this);
         applyRecordingDefaults();
 
-        // MP3 export: LAME is loaded at runtime if libmp3lame.dll sits next to CDAW.exe.
+        // MP3 export: LAME is loaded at runtime, from next to the executable if it's there, and on Linux
+        // from the system (the libmp3lame.so.0 of the distribution's LAME package).
        #if TRACKTION_ENABLE_LIBLAME
         {
-            auto dll = juce::File::getSpecialLocation (juce::File::currentExecutableFile)
-                           .getSiblingFile (te::LibLameEncoderAudioFormat::getDefaultLibraryName());
+            const auto libraryName = te::LibLameEncoderAudioFormat::getDefaultLibraryName();
+            juce::StringArray candidates;
+            candidates.add (juce::File::getSpecialLocation (juce::File::currentExecutableFile).getSiblingFile (libraryName).getFullPathName());
 
-            if (dll.existsAsFile())
+           #if JUCE_LINUX
+            candidates.add (libraryName);
+           #endif
+
+            for (auto& candidate : candidates)
             {
-                auto forArray = std::make_unique<te::LibLameEncoderAudioFormat> (dll.getFullPathName());
-                auto forAccess = std::make_unique<te::LibLameEncoderAudioFormat> (dll.getFullPathName());
+                if (juce::File::isAbsolutePath (candidate) && ! juce::File (candidate).existsAsFile())
+                    continue;
+
+                auto forArray = std::make_unique<te::LibLameEncoderAudioFormat> (candidate);
+                auto forAccess = std::make_unique<te::LibLameEncoderAudioFormat> (candidate);
 
                 if (forArray->isLibraryLoaded() && forAccess->isLibraryLoaded())
                 {
                     engine->getAudioFileFormatManager().addLameFormat (std::move (forArray), std::move (forAccess));
-                    juce::Logger::writeToLog ("MP3 export enabled: " + dll.getFullPathName());
+                    juce::Logger::writeToLog ("MP3 export enabled: " + candidate);
+                    break;
                 }
             }
         }

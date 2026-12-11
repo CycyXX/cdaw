@@ -5,7 +5,7 @@
 namespace cdaw::CrashHandler
 {
     /** Installs a handler that writes a crash report (stack, Tracktion crash tracer,
-        plugins that were running) to %APPDATA%\CDAW\Crashes. */
+        plugins that were running) to CDAW's settings folder (Crashes subfolder). */
     void install();
 
     /** Creates the session lock; returns true if the previous session didn't exit cleanly. */
