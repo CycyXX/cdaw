@@ -157,6 +157,7 @@ namespace cdaw
         inline constexpr const char* edit      = "Edit";
         inline constexpr const char* transport = "Transport";
         inline constexpr const char* view      = "View";
+        inline constexpr const char* audio     = "Audio";
         inline constexpr const char* track     = "Track";
         inline constexpr const char* plugins   = "Plugins";
         inline constexpr const char* tools     = "Tools";

@@ -454,6 +454,65 @@ namespace cdaw::test
                     TrackOps::setArmed (*looped, false);
                 }
 
+                beginTest ("Recording with Loop on, but not looping, makes one plain clip");
+                {
+                    auto punch = TrackOps::addAudioTrack (edit, nullptr, nullptr, "Punch");
+                    TrackOps::assignAudioInput (*punch, 2, 1);
+                    TrackOps::setArmed (*punch, true);
+
+                    // No loop range, a loop behind the cursor, and one still ahead of it.
+                    const std::pair<double, double> loops[] = { { 0.0, 0.0 }, { 0.0, 2.5 }, { 20.0, 23.0 } };
+                    const double starts[] = { 4.0, 8.0, 12.0 };
+
+                    for (int i = 0; i < 3; ++i)
+                    {
+                        transport.looping = true;
+                        transport.setLoopRange ({ te::TimePosition::fromSeconds (loops[i].first),
+                                                  te::TimePosition::fromSeconds (loops[i].second) });
+                        transport.setPosition (te::TimePosition::fromSeconds (starts[i]));
+                        transport.play (false);
+                        waitFor (0.5);
+                        transport.record (false);
+                        waitFor (1.0);
+                        expect (transport.isRecording());
+                        transport.stop (false, false);
+                        juce::MessageManager::getInstance()->runDispatchLoopUntil (100);
+                        transport.looping = false;
+
+                        expectEquals (punch->getClips().size(), i + 1);
+
+                        if (auto* clip = clipAt (*punch, starts[i] + 1.0))
+                        {
+                            expectEquals ((int) CompOps::getTakes (*clip).size(), 0);
+                            expectWithinAbsoluteError (clip->getPosition().getLength().inSeconds(), 1.0, 0.3);
+                        }
+                        else
+                        {
+                            expect (false, "No clip where it recorded, from " + juce::String (starts[i]));
+                        }
+                    }
+
+                    // From stopped, with no loop range.
+                    transport.looping = true;
+                    transport.setLoopRange ({});
+                    record (transport, 16.0, 1.0);
+                    transport.looping = false;
+                    expectEquals (punch->getClips().size(), 4);
+
+                    if (auto* clip = clipAt (*punch, 16.5))
+                    {
+                        expectEquals ((int) CompOps::getTakes (*clip).size(), 0);
+                        expectWithinAbsoluteError (clip->getPosition().getStart().inSeconds(), 16.0, 0.1);
+                        expectWithinAbsoluteError (clip->getPosition().getLength().inSeconds(), 1.0, 0.3);
+                    }
+                    else
+                    {
+                        expect (false, "No clip where it recorded from stopped");
+                    }
+
+                    TrackOps::setArmed (*punch, false);
+                }
+
                 beginTest ("Recording MIDI over a clip: both passes stay, the new one plays");
                 {
                     auto keys = TrackOps::addAudioTrack (edit, nullptr, nullptr, "Keys");

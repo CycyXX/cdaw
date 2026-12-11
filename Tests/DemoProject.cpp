@@ -1698,7 +1698,7 @@ namespace cdaw::test
 
                     if (! isFormatAvailable (edit.engine, format))
                     {
-                        logMessage (name + ": not available here (MP3 needs libmp3lame.dll next to CDAW.exe)");
+                        logMessage (name + ": not available here (MP3 needs LAME: " + ExportService::getMp3Hint() + ")");
                         continue;
                     }
 

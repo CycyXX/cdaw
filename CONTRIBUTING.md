@@ -22,20 +22,36 @@ git commit -s -m "Piano roll: keep the selection when zooming"
 
 ## Build and test
 
-CDAW builds on Windows only for now. See [Getting started](README.md#getting-started) for the tools. To build
+CDAW builds on Windows and Linux. See [Getting started](README.md#getting-started) for the tools. To build
 everything, including the VST3s some tests compare against, and run the tests:
 
 ```powershell
-.\scripts\build.ps1 -Test
+.\scripts\build.ps1 -Test        # Windows
+```
+
+```bash
+./scripts/build.sh --test        # Linux
 ```
 
 Please run them before opening a pull request. They need no audio device, so they can't tell you how a change behaves
 with real hardware, or how it sounds. If your change touches audio, devices, recording or plugin hosting, try it with
 a real project and say so in the pull request.
 
-Every pull request also runs on GitHub, on Windows: it builds everything and runs the same tests. It has to pass before
-merging. A full run can take a long time, so you don't need to wait for it; you'll see the result on the pull
-request. Changes to docs alone skip the build.
+Every pull request also runs on GitHub, on Windows and on Linux: it builds everything and runs the same tests. The
+Windows run has to pass before merging; the Linux run reports alongside it. A full run can take a long time, so you
+don't need to wait for it; you'll see the result on the pull request. Changes to docs alone skip the build.
+
+## Working across platforms
+
+The code is shared: write portable C++ (JUCE already hides most differences), and keep an `#if JUCE_WINDOWS` /
+`JUCE_LINUX` / `JUCE_MAC` branch to the places where an operating system API can't be avoided, in the small files
+that already have them (`DebugProfiler`, `CrashHandler`, `FileAssociation`, `AudioDeviceSetup`, `PluginUpdates`).
+Don't add a branch for one platform without making the others compile: stub it, so they still build.
+
+The build logic is in CMake (`scripts/*.cmake`, `CMakePresets.json`), the same everywhere. The `.bat`, `.ps1` and `.sh`
+files are launchers that only set up the environment; don't put logic in them, so there's one copy to keep right.
+Paths are case-sensitive on Linux: spell file names and `#include`s exactly. Shell scripts use LF line endings and
+`.bat` / `.ps1` files CRLF; `.gitattributes` takes care of it.
 
 ## Three rules that protect people's work
 

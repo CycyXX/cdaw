@@ -10,6 +10,8 @@ namespace cdaw::test
 
        #if JUCE_MSVC
         __declspec (noinline)
+       #else
+        __attribute__ ((noinline))
        #endif
         static void waitHere()
         {
@@ -33,9 +35,13 @@ namespace cdaw::test
                 watcher.join();
                 DebugProfiler::releaseThreadHandle (self);
 
-               #if JUCE_WINDOWS
+               #if JUCE_WINDOWS || JUCE_LINUX
                 logMessage (stack.upToFirstOccurrenceOf ("\n", false, false));
+               #if JUCE_WINDOWS
                 expect (stack.contains ("CDAW_Tests.exe!"), "names the module");
+               #else
+                expect (stack.contains ("CDAW_Tests!"), "names the module");
+               #endif
                 expect (stack.contains ("waitHere"), "names the function it's waiting in");
                #endif
             }

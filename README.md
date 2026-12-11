@@ -1,6 +1,6 @@
 # CDAW
 
-A native Windows DAW for recording, songwriting, MIDI production, editing and mixing.
+A native DAW for Windows and Linux, for recording, songwriting, MIDI production, editing and mixing.
 Built in C++20 on [JUCE](https://juce.com) and [Tracktion Engine](https://github.com/Tracktion/tracktion_engine).
 
 ![CDAW with the example project Night Drive: arranger sections, drum stems and MIDI parts, the mixer with the audio inputs on the left and the master spectrum on the right](docs/images/cdaw.png)
@@ -8,7 +8,8 @@ Built in C++20 on [JUCE](https://juce.com) and [Tracktion Engine](https://github
 ## Features
 
 **Recording**
-- ASIO and Windows Audio (WASAPI); ASIO is picked by default when present.
+- Windows: ASIO and Windows Audio (WASAPI); ASIO is picked by default when present.
+- Linux: PipeWire (through its ALSA devices, the default) or JACK, and plain ALSA. CDAW asks PipeWire for a 128-sample cycle at 48 kHz unless `PIPEWIRE_QUANTUM` is set.
 - Audio and MIDI recording with punch in / out, count-in and metronome.
 - Record arm, input choice and monitor modes per track; latency shown in the status bar.
 - Mono and stereo audio tracks: a mono track records one input channel and plays it centred (pannable), a stereo track records an input pair. Inputs are paired and split as you choose them.
@@ -53,6 +54,7 @@ Built in C++20 on [JUCE](https://juce.com) and [Tracktion Engine](https://github
 
 **Mixing**
 - VST3 instruments and effects, scanned out of process so a crashing plugin can't take CDAW down.
+- Instrument tracks have their own instrument slot, apart from the inserts: the arrow beside it swaps the instrument and leaves the effects in place.
 - Mixer with inserts (drag one by its name to reorder them), pre / post sends, FX returns, groups, master strip, level meters with dB scales and a spectrum analyser on the master.
 - An Inputs section in the mixer shows the level of every audio input and which tracks use it.
 - Sidechain for compressors.
@@ -62,7 +64,7 @@ Built in C++20 on [JUCE](https://juce.com) and [Tracktion Engine](https://github
 
 **Exchange**
 - Export mixdown and stems to WAV, FLAC, OGG and MP3, of the whole song, the loop range, the selected range or from / to positions you type; freeze tracks. A stem is its track after its own fader, before its group and the master; an FX return's stem is what's sent to it, returned, so stems of a mix without group or master processing add up to the mix.
-- Loop range: drag in the ruler's middle strip to draw it, drag its edges to change it, drag inside it to move it; double-click switches looping on and off.
+- Loop range: drag in the ruler's middle strip to draw it, drag its edges to change it, drag inside it to move it; double-click switches looping on and off. Play starts at the cursor: it loops once it reaches the loop range, and plays straight on if the cursor is past it or there's no range.
 - [DAWproject](https://github.com/bitwig/dawproject) import and export, to move songs to and from Cubase, Bitwig, Studio One and others.
 - Cubase project import: opens Cubase 10.5 `.cpr` files directly, with tracks, audio, MIDI, the mixer and plugin settings (below).
 - C-Verb, C-Multicomp, C-Comp, C-Esser, C-Delay, C-Chorus, C-Phaser, C-Filter, C-Dist, C-Synth and C-Lead also build as VST3s for use in other DAWs.
@@ -217,19 +219,29 @@ the piano roll, an audio time-stretch UI, a clip launcher, control surfaces.
 
 ### Prerequisites (one time)
 
+**Windows**
+
 ```powershell
 .\scripts\setup-toolchain.ps1   # MSVC Build Tools 2022, CMake, Ninja (accept the admin prompt)
-.\scripts\bootstrap.ps1         # Tracktion Engine (pinned) + JUCE submodule
+cmake -P scripts\bootstrap.cmake # Tracktion Engine (pinned) + JUCE submodule
 ```
 
 You don't need the Visual Studio IDE: the Build Tools package is only the compiler and the Windows SDK.
 
+**Linux** (Fedora and Debian / Ubuntu; other distributions need the same packages)
+
+```bash
+./scripts/setup-toolchain-linux.sh   # compiler, CMake, Ninja, ALSA / JACK / X11 / FreeType headers (asks for sudo)
+cmake -P scripts/bootstrap.cmake     # Tracktion Engine (pinned) + JUCE submodule
+```
+
 ### Build and run
 
-Double-click `Build-CDAW.bat`: it builds CDAW and puts it in `dist\`.
-Start `dist\CDAW\CDAW.exe`.
+The build logic is in CMake scripts (`scripts/*.cmake`) that run the same on every platform; the `.bat`,
+`.ps1` and `.sh` files are only launchers that set up the compiler.
 
-Or from PowerShell:
+**Windows**: double-click `Build-CDAW.bat`: it builds CDAW and puts it in `dist\`.
+Start `dist\CDAW\CDAW.exe`. Or from PowerShell:
 
 ```powershell
 .\scripts\build.ps1                         # RelWithDebInfo (the build that ships)
@@ -238,27 +250,38 @@ Or from PowerShell:
 .\build\ninja-msvc-relwithdebinfo\Source\CDAW_artefacts\RelWithDebInfo\CDAW.exe
 ```
 
+**Linux**: `./Build-CDAW.sh` builds CDAW and puts it in `dist/`. Start `dist/CDAW/CDAW`. Or:
+
+```bash
+./scripts/build.sh                              # RelWithDebInfo (the daily build)
+./scripts/build.sh --target CDAW_Tests --test   # build and run the automated tests
+./scripts/build.sh --preset linux-debug
+./build/linux-relwithdebinfo/Source/CDAW_artefacts/RelWithDebInfo/CDAW
+```
+
 The first build compiles all of JUCE and Tracktion Engine and takes a while; later builds are
-incremental. VS Code with the CMake Tools extension picks up `CMakePresets.json` directly.
+incremental. VS Code with the CMake Tools extension picks up `CMakePresets.json` directly (the presets
+for the other operating systems are hidden there). The tests need a display: on a machine without one,
+run them under `xvfb-run -a`.
 
 ## Where things live
 
-| What | Where |
-|---|---|
-| App settings, key mappings, recent projects | `%APPDATA%\CDAW\CDAW.settings` |
-| Engine settings, audio device, plugin list | `%APPDATA%\CDAW\Settings.xml` |
-| Logs | `%APPDATA%\CDAW\Logs` |
-| Crash reports | `%APPDATA%\CDAW\Crashes` |
-| Your drum maps | `%APPDATA%\CDAW\DrumMaps\*.txt` |
-| Project templates, track presets | `%APPDATA%\CDAW\Templates\*.cdawtemplate`, `%APPDATA%\CDAW\TrackPresets\*.cdawtrack` |
-| Projects (default) | `Documents\CDAW Projects\<Song>\` |
+| What | Windows | Linux |
+|---|---|---|
+| Settings folder | `%APPDATA%\CDAW` | `~/.config/CDAW` |
+| App settings, key mappings, recent projects | `CDAW.settings` there | the same |
+| Engine settings, audio device, plugin list | `Settings.xml` there | the same |
+| Logs, crash reports | `Logs\`, `Crashes\` there | `Logs/`, `Crashes/` there |
+| Your drum maps | `DrumMaps\*.txt` there | `DrumMaps/*.txt` there |
+| Project templates, track presets | `Templates\*.cdawtemplate`, `TrackPresets\*.cdawtrack` there | the same |
+| Projects (default) | `Documents\CDAW Projects\<Song>\` | `~/Documents/CDAW Projects/<Song>/` |
 
 A project is a folder holding `<Song>.cdaw` (and its versions, `<Song>_02.cdaw` ...), an `Audio\` folder with
 recordings and imported files, `Bounces\`, `MIDI\`, `Backups\` (the last ten saves of each version) and a
 `Cache\` folder that is safe to delete. The `.cdaw`
 file is Tracktion Engine's edit XML under CDAW's own extension. Projects from earlier builds
 (`<Song>.tracktionedit`) are converted when opened, and the old file is moved to `Backups\`.
-CDAW registers `.cdaw` with Windows for the current user, so double-clicking a project opens it.
+CDAW registers `.cdaw` for the current user (in the Windows registry; on Linux as a desktop entry, MIME type and icons under `~/.local/share`), so double-clicking a project opens it.
 
 ## DAWproject
 
@@ -343,10 +366,10 @@ host's tempo and position.
 
 The plugins live in [cdaw-plugins](https://github.com/CycyXX/cdaw-plugins), which CDAW has as a
 submodule in `third_party\cdaw-plugins`. To change one, commit and push there first, then commit the
-new submodule version here. `Update-Plugins.bat` (or `scripts\update-plugins.ps1`) moves the submodule to the latest `main`, then rebuilds
+new submodule version here. `Update-Plugins.bat` (Windows) or `Update-Plugins.sh` (Linux), both running `scripts/update-plugins.cmake`, moves the submodule to the latest `main`, then rebuilds
 and publishes CDAW, leaving the move staged for you to commit. In CDAW, Plugins > Check for Plugin Updates lists what's
-new on `main` and can do the same for you: it closes CDAW, runs `Update-Plugins.bat` and starts CDAW again. A copy of CDAW
-that isn't in its source folder can't rebuild itself, and says so. `scripts\publish.ps1` warns if the submodule isn't the
+new on `main` and can do the same for you: it closes CDAW, runs the update script (in a console or terminal window) and starts CDAW again. A copy of CDAW
+that isn't in its source folder can't rebuild itself, and says so. `scripts/publish.cmake` warns if the submodule isn't the
 latest `main`, and refuses if it has uncommitted changes. CDAW still builds the VST3s because its tests compare
 against them, but it doesn't install them. Each plugin's CDAW build and VST3 compile the same code in that
 repository's `Shared` folder, so a change there applies to both once CDAW's submodule has moved. The DSP, parameters,
@@ -377,27 +400,28 @@ another property Tracktion keeps on a plugin; a test checks).
 
 ## MP3 export
 
-MP3 encoding uses LAME, loaded at runtime. Put `libmp3lame.dll` (64-bit) next to `CDAW.exe` to
-enable the MP3 option in the export dialog. CDAW doesn't include LAME.
+MP3 encoding uses LAME, loaded at runtime. On Windows, put `libmp3lame.dll` (64-bit) next to `CDAW.exe` to
+enable the MP3 option in the export dialog. On Linux, install your distribution's LAME library
+(`dnf install lame-libs`; it provides `libmp3lame.so.0`). CDAW doesn't include LAME.
 
 ## Repository layout
 
 | Folder | What |
 |---|---|
-| `Source\App` | Application, main window, menus and commands, settings, crash handler |
+| `Source\App` | Application, main window, menus and commands, settings, crash handler, file association |
 | `Source\Engine` | Tracktion Engine setup, audio devices, plugin windows, master analyser |
 | `Source\Model` | Project, tracks, clips, mixer, automation, tempo, arranger, DAWproject, Cubase import |
 | `Source\Plugins` | Built-in effects, C-Synth and C-Lead as Tracktion plugins |
 | `Source\UI` | Arrangement, mixer, piano roll, inspector, plugin editors |
 | `Tests` | Automated tests (`CDAW_Tests`, or `CDAW_Tests "<test name>"` for one); `CDAW_SNAPSHOTS=1` also renders the UI to PNGs (the new effects into `CDAW_SNAPSHOT_DIR` if set); `CDAW_CUBASE_CORPUS=<folder>` imports every Cubase project below it, `CDAW_CUBASE_DUMP=<file.cpr>` writes one's object tree |
-| `scripts` | Toolchain setup, bootstrap, build and publish |
+| `scripts` | Bootstrap, build, publish and plugin update (`*.cmake`, the same on every platform), with `.ps1` / `.sh` launchers and toolchain setup |
 | `third_party\tracktion_engine` | Tracktion Engine and JUCE (git submodule) |
 | `third_party\cdaw-plugins` | The C- plugins, with the look and feel they share with CDAW (git submodule) |
 
 ## Updating Tracktion Engine
 
-The engine is pinned in `scripts\bootstrap.ps1`. To update, change the commit there, rerun the
-script, read `third_party\tracktion_engine\BREAKING-CHANGES.md`, rebuild and run the tests.
+The engine is pinned in `scripts/bootstrap.cmake`. To update, change the commit there, rerun the
+script (`cmake -P scripts/bootstrap.cmake`), read `third_party\tracktion_engine\BREAKING-CHANGES.md`, rebuild and run the tests.
 
 ## Troubleshooting
 
@@ -405,14 +429,16 @@ script, read `third_party\tracktion_engine\BREAKING-CHANGES.md`, rebuild and run
   If your interface can't be opened (at startup, or because it stopped while CDAW was running), CDAW
   uses another device, says so in the status bar, and switches back by itself once the interface is
   available again: when a device is plugged in, or when you come back to CDAW (e.g. after closing
-  Cubase). **File > Reconnect Audio Device** does that at once. Only a device you pick in the audio
+  Cubase). **Audio > Reconnect Audio Device** does that at once. Only a device you pick in the audio
   settings becomes your choice; stand-ins never replace it.
 - **CDAW stops responding**: if the main thread is stuck for 15 s, the log (`%APPDATA%\CDAW\Logs`)
   says what CDAW was doing and in which plugin or driver it's waiting.
 - **Doubled dry guitar while monitoring**: turn off direct monitoring in dspMixFx.
 - **A plugin crashed CDAW**: on the next start CDAW offers to disable it. Re-enable it in
   Preferences > Plugins.
-- **Crackles at small buffer sizes**: use the RelWithDebInfo or Release build, the High
+- **Crackles at small buffer sizes**: pick a larger one in **Audio > Buffer Size** (32 to 2048 samples, with the
+  latency of each; on Linux CDAW asks PipeWire, on other drivers the device must offer the size, e.g. the Yamaha
+  panel for ASIO). The choice is kept for the next start. Also use the RelWithDebInfo or Release build, the High
   Performance power plan, and turn off USB selective suspend.
 
 ## Contributing

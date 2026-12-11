@@ -78,6 +78,12 @@ namespace cdaw
         if (track != nullptr && at != nullptr && TrackOps::getKind (*track) != TrackKind::fx)
             sends = std::make_unique<SendSlots> (track, true);
 
+        if (track != nullptr && instrument == nullptr && TrackOps::getKind (*track) == TrackKind::instrument)
+        {
+            instrument = std::make_unique<InsertSlots> (track, true, InsertSlots::Part::instrument);
+            addAndMakeVisible (*instrument);
+        }
+
         // Inserts and sends sit in fixed-height sections that scroll when the list is longer.
         auto relayout = [this] { if (onLayoutChanged) onLayoutChanged(); else resized(); };
 
@@ -332,10 +338,11 @@ namespace cdaw
         constexpr int footerHeight()    { return dbH + gap + buttonsH + kindH + marginBottom; }
     }
 
-    int ChannelStrip::getFixedHeight (int insRows, int sndRows)
+    int ChannelStrip::getFixedHeight (int instRows, int insRows, int sndRows)
     {
         using namespace StripLayout;
-        auto sections = insRows * InsertSlots::rowPitch + (insRows > 0 ? sectionGap : 0)
+        auto sections = instRows * InsertSlots::rowPitch + (instRows > 0 ? sectionGap : 0)
+                      + insRows * InsertSlots::rowPitch + (insRows > 0 ? sectionGap : 0)
                       + sndRows * InsertSlots::rowPitch + (sndRows > 0 ? sectionGap : 0);
         return headerHeight() + sections + panH + footerHeight();
     }
@@ -350,10 +357,11 @@ namespace cdaw
         return sends != nullptr ? sends->getIdealHeight() / InsertSlots::rowPitch : 0;
     }
 
-    void ChannelStrip::setSectionRows (int ins, int snd)
+    void ChannelStrip::setSectionRows (int inst, int ins, int snd)
     {
-        if (ins != insertRows || snd != sendRows)
+        if (inst != instrumentRows || ins != insertRows || snd != sendRows)
         {
+            instrumentRows = inst;
             insertRows = ins;
             sendRows = snd;
             resized();
@@ -390,6 +398,16 @@ namespace cdaw
             const bool scrolls = idealH > area.getHeight();
             content->setSize (area.getWidth() - (scrolls ? view.getScrollBarThickness() + 1 : 0), idealH);
         };
+
+        // Reserved on every strip once any track has an instrument slot.
+        if (instrumentRows > 0)
+        {
+            auto area = r.removeFromTop (instrumentRows * InsertSlots::rowPitch);
+            r.removeFromTop (sectionGap);
+
+            if (instrument != nullptr)
+                instrument->setBounds (area);
+        }
 
         placeSection (insertsView, inserts.get(), inserts != nullptr ? inserts->getIdealHeight() : 0, insertRows);
         placeSection (sendsView, sends.get(), sends != nullptr ? sends->getIdealHeight() : 0, sendRows);
@@ -541,13 +559,14 @@ namespace cdaw
         auto h = juce::jmax (100, r.getHeight() - (needsScrollBar ? viewport.getScrollBarThickness() : 0));
         stripHolder.setSize (juce::jmax (r.getWidth(), strips.size() * ChannelStrip::width), h);
 
-        // Every strip reserves the same insert and send rows, so the pan knobs and faders line up.
+        // Every strip reserves the same instrument, insert and send rows, so the pan knobs and faders line up.
         // Enough rows for the longest list; when the panel is short, rows give way (the lists then
         // scroll) before the fader drops below its minimum.
-        int insRows = master->getWantedInsertRows(), sndRows = 0;
+        int instRows = 0, insRows = master->getWantedInsertRows(), sndRows = 0;
 
         for (auto s : strips)
         {
+            instRows = juce::jmax (instRows, s->getWantedInstrumentRows());
             insRows = juce::jmax (insRows, s->getWantedInsertRows());
             sndRows = juce::jmax (sndRows, s->getWantedSendRows());
         }
@@ -555,7 +574,7 @@ namespace cdaw
         insRows = juce::jlimit (1, 8, insRows);
         sndRows = juce::jmin (6, sndRows);
 
-        while (ChannelStrip::getFixedHeight (insRows, sndRows) + ChannelStrip::minFaderHeight > h)
+        while (ChannelStrip::getFixedHeight (instRows, insRows, sndRows) + ChannelStrip::minFaderHeight > h)
         {
             if (insRows > 1 && insRows >= sndRows)  --insRows;
             else if (sndRows > 1)                    --sndRows;
@@ -565,12 +584,12 @@ namespace cdaw
         int x = 0;
         for (auto s : strips)
         {
-            s->setSectionRows (insRows, sndRows);
+            s->setSectionRows (instRows, insRows, sndRows);
             s->setBounds (x, 0, ChannelStrip::width, h);
             x += ChannelStrip::width;
         }
 
-        master->setSectionRows (insRows, sndRows);
+        master->setSectionRows (instRows, insRows, sndRows);
         master->setBounds (masterArea.withHeight (h).withSizeKeepingCentre (ChannelStrip::width, h).withY (masterArea.getY()));
     }
 }

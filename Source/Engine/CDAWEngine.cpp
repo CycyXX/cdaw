@@ -1,5 +1,6 @@
 #include "CDAWEngine.h"
 #include "PluginWindow.h"
+#include "AudioDeviceSetup.h"
 #include "SafeAsioType.h"
 #include "../Plugins/BuiltInPlugins.h"
 #include "../App/AppSettings.h"
@@ -224,9 +225,37 @@ namespace cdaw
                                                std::move (ui),
                                                std::move (behaviour));
 
+        // The buffer size chosen in the Audio menu, for a JACK device (PipeWire takes it from the client that opens).
+        // A PIPEWIRE_QUANTUM the user set in the environment wins for this first open.
+        if (auto chosen = AudioDeviceSetup::getPreferredDevice (settings);
+            chosen != nullptr && chosen->getStringAttribute ("deviceType") == "JACK")
+            AudioDeviceSetup::requestJackBufferSize (chosen->getIntAttribute ("audioDeviceBufferSize"),
+                                                     chosen->getDoubleAttribute ("audioDeviceRate"), false);
+
         // Register filtered device types, then open the saved device (falling back safely).
         registerAudioDeviceTypes (engine->getDeviceManager().deviceManager);
         disableMicrosoftGSSynthByDefault (engine->getPropertyStorage());
+
+        // CDAW has no retrospective audio recording. Tracktion would still keep 30 s of every input channel,
+        // allocated inside the first audio callback (128 inputs: about 740 MB, which stalls the callback and makes
+        // the device look stopped). 0 turns it off; raise it if retrospective recording is ever built.
+        engine->getPropertyStorage().setProperty (te::SettingID::retrospectiveRecord, 0);
+
+        // The device saved by an earlier run opens with every channel its driver offers unless it has a choice
+        // of channels: on Linux a sound server offers 128 or more. Give it a limit before it opens.
+        {
+            auto& storage = engine->getPropertyStorage();
+
+            if (auto saved = storage.getXmlProperty (te::SettingID::audio_device_setup))
+            {
+                const auto before = saved->toString();
+                AudioDeviceSetup::limitSoundServerChannels (*saved);
+
+                if (saved->toString() != before)
+                    storage.setXmlProperty (te::SettingID::audio_device_setup, *saved);
+            }
+        }
+
         engine->getDeviceManager().initialise (te::DeviceManager::defaultNumChannelsToOpen,
                                                te::DeviceManager::defaultNumChannelsToOpen);
 
@@ -239,21 +268,31 @@ namespace cdaw
         engine->getDeviceManager().addChangeListener (this);
         applyRecordingDefaults();
 
-        // MP3 export: LAME is loaded at runtime if libmp3lame.dll sits next to CDAW.exe.
+        // MP3 export: LAME is loaded at runtime, from next to the executable if it's there, and on Linux
+        // from the system (the libmp3lame.so.0 of the distribution's LAME package).
        #if TRACKTION_ENABLE_LIBLAME
         {
-            auto dll = juce::File::getSpecialLocation (juce::File::currentExecutableFile)
-                           .getSiblingFile (te::LibLameEncoderAudioFormat::getDefaultLibraryName());
+            const auto libraryName = te::LibLameEncoderAudioFormat::getDefaultLibraryName();
+            juce::StringArray candidates;
+            candidates.add (juce::File::getSpecialLocation (juce::File::currentExecutableFile).getSiblingFile (libraryName).getFullPathName());
 
-            if (dll.existsAsFile())
+           #if JUCE_LINUX
+            candidates.add (libraryName);
+           #endif
+
+            for (auto& candidate : candidates)
             {
-                auto forArray = std::make_unique<te::LibLameEncoderAudioFormat> (dll.getFullPathName());
-                auto forAccess = std::make_unique<te::LibLameEncoderAudioFormat> (dll.getFullPathName());
+                if (juce::File::isAbsolutePath (candidate) && ! juce::File (candidate).existsAsFile())
+                    continue;
+
+                auto forArray = std::make_unique<te::LibLameEncoderAudioFormat> (candidate);
+                auto forAccess = std::make_unique<te::LibLameEncoderAudioFormat> (candidate);
 
                 if (forArray->isLibraryLoaded() && forAccess->isLibraryLoaded())
                 {
                     engine->getAudioFileFormatManager().addLameFormat (std::move (forArray), std::move (forAccess));
-                    juce::Logger::writeToLog ("MP3 export enabled: " + dll.getFullPathName());
+                    juce::Logger::writeToLog ("MP3 export enabled: " + candidate);
+                    break;
                 }
             }
         }

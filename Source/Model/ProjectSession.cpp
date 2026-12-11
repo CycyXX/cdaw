@@ -22,8 +22,17 @@ namespace cdaw
         return path.startsWith ("..") ? fromFile : fromFolder;
     }
 
-    juce::File ProjectSession::resolvePath (const juce::String& path)
+    juce::File ProjectSession::resolvePath (const juce::String& rawPath)
     {
+        // Projects saved on Windows store relative sources with backslashes
+        // ("..\Audio\Imported\x.wav"). Elsewhere a backslash is an ordinary file name
+        // character, so read them as separators; forward slashes work everywhere.
+       #if ! JUCE_WINDOWS
+        const auto path = rawPath.replaceCharacter ('\\', '/');
+       #else
+        const auto& path = rawPath;
+       #endif
+
         if (juce::File::isAbsolutePath (path))
             return juce::File (path);
 

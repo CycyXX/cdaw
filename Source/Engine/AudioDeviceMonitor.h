@@ -63,6 +63,7 @@ namespace cdaw
         void tryPreferredAgain (double time, const juce::String& why);
         void say (const juce::String&);
         void switched (double time);
+        void reportDropouts (double time);
 
         std::unique_ptr<Device> device;
         std::function<void (const juce::String&)> showStatus;
@@ -72,5 +73,8 @@ namespace cdaw
         double nextRecoveryAllowed = 0.0, nextPreferredAttempt = 0.0, ignoreChangesUntil = 0.0;
         bool devicesHaveChanged = false, wasInFront = true, switching = false, started = false;
         juce::String lastDeviceName;
+
+        int lastDropoutCount = 0;
+        double nextDropoutReport = 0.0;
     };
 }
