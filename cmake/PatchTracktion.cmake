@@ -165,6 +165,28 @@ function(cdaw_patch_tracktion te_dir)
         endif()
     endforeach()
 
+    # --- Monitoring is the track's, not the input's ----------------------------------------------------
+    # Tracktion keeps the monitor mode (auto / on / off) per input device, so tracks sharing an input
+    # switched together. A track's "cdawMonitor" property decides instead; without one, the track
+    # follows its record-enable, as "auto" did.
+    set(file "${playback}/devices/tracktion_InputDevice.cpp")
+    file(READ "${file}" text)
+
+    if(NOT text MATCHES "cdawMonitor")
+        cdaw_patch(text "        switch (owner.getMonitorMode())
+        {
+            case InputDevice::MonitorMode::on:          return true;
+            case InputDevice::MonitorMode::automatic:   return isRecordingEnabled (t.itemID);
+            case InputDevice::MonitorMode::off:         return false;
+        };"
+"        if (auto setting = t.state[juce::Identifier (\"cdawMonitor\")]; ! setting.isVoid())   // CDAW
+            return (bool) setting;
+
+        return isRecordingEnabled (t.itemID);")
+        file(WRITE "${file}" "${text}")
+        message(STATUS "Patched Tracktion: monitoring per track")
+    endif()
+
     # --- The track's old clips while recording over them --------------------------------------------------
     # The muting node only listens to the inputs that were armed when the graph was built, but arming
     # rebuilds the graph only when monitoring changes with it. With monitoring Off or On the node never

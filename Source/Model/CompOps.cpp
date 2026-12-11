@@ -577,13 +577,13 @@ namespace cdaw::CompOps
         }
     }
 
-    void absorbRecording (te::Clip& recorded)
+    int absorbRecording (te::Clip& recorded)
     {
         te::Clip::Ptr keep = &recorded;
         auto* ct = recorded.getClipTrack();
 
         if (ct == nullptr || ! canHoldTakes (recorded))
-            return;
+            return 0;
 
         auto* um = &recorded.edit.getUndoManager();
         auto range = recorded.getEditTimeRange();
@@ -626,7 +626,7 @@ namespace cdaw::CompOps
             if (recorded.state.getChildWithName (te::IDs::TAKES).getNumChildren() > 1)
                 prepareForMoreTakes (recorded);
 
-            return;
+            return 0;
         }
 
         // The whole comp under the recording joins in, not just the pieces it happens to touch.
@@ -678,6 +678,7 @@ namespace cdaw::CompOps
         for (auto c : group)
             collect (*c);
 
+        const int firstRecordedRow = (int) merged.size();
         collect (recorded);
 
         // The recording plays over its range.
@@ -736,6 +737,158 @@ namespace cdaw::CompOps
             wc->setFadeIn (juce::jmax (wc->getFadeIn(), te::TimeDuration::fromSeconds (0.005)));
             wc->setFadeOut (juce::jmax (wc->getFadeOut(), te::TimeDuration::fromSeconds (0.005)));
         }
+
+        return firstRecordedRow;
+    }
+
+    namespace
+    {
+        /** Forgets every take of the comp that isn't in `rows`, and closes up the lanes that stay. */
+        void keepOnlyRows (const juce::ReferenceCountedArray<te::Clip>& comp, const std::set<int>& used)
+        {
+            auto* um = &comp.getFirst()->edit.getUndoManager();
+
+            // The lanes that stay close up.
+            std::map<int, int> newRows;
+
+            for (auto row : used)
+                if (row >= 0)
+                    newRows[row] = (int) newRows.size();
+
+            for (auto c : comp)
+            {
+                prepareForMoreTakes (*c);
+
+                auto takes = readTakes (*c);
+                auto tree = c->state.getChildWithName (te::IDs::TAKES);
+
+                if (auto mc = dynamic_cast<te::MidiClip*> (c))
+                {
+                    // The clip's list of sequences only ever grows at its end, and undo must rebuild it
+                    // in the same order as the tree: from the first take to go, the rest are rewritten.
+                    int first = tree.getNumChildren();
+
+                    for (auto& t : takes)
+                        if (used.count (t.row) == 0)
+                            first = juce::jmin (first, t.index);
+
+                    if (first == tree.getNumChildren())
+                        continue;
+
+                    auto activeRow = getActiveTake (*c);
+                    auto oldCount = tree.getNumChildren();
+                    mc->setCurrentTake (0);
+
+                    for (int i = first; i < oldCount; ++i)
+                        if (used.count ((int) tree.getChild (i).getProperty (rowID)) > 0)
+                            tree.addChild (tree.getChild (i).createCopy(), -1, um);
+
+                    for (int i = oldCount; --i >= first;)
+                        tree.removeChild (i, um);
+
+                    for (auto child : tree)
+                        child.setProperty (rowID, newRows[(int) child.getProperty (rowID)], um);
+
+                    for (auto& t : readTakes (*c))
+                        if (t.row == newRows[activeRow])
+                            mc->setCurrentTake (t.index);
+                }
+                else
+                {
+                    for (auto& t : takes)
+                    {
+                        if (used.count (t.row) == 0)
+                            tree.removeChild (t.state, um);
+                        else
+                            t.state.setProperty (rowID, newRows[t.row], um);
+                    }
+                }
+            }
+        }
+    }
+
+    bool discardRecording (te::Clip& clip, int firstRecordedRow)
+    {
+        auto* ct = clip.getClipTrack();
+
+        if (ct == nullptr || firstRecordedRow <= 0 || ! hasTakes (clip) || getActiveTake (clip) < firstRecordedRow)
+            return false;
+
+        te::Clip::Ptr keep = &clip;
+        const auto range = clip.getEditTimeRange();
+        auto takes = getTakes (clip);
+        std::sort (takes.begin(), takes.end(), [] (const TakeInfo& a, const TakeInfo& b) { return a.row > b.row; });
+
+        // The lanes below the recording, the nearest first, each as far as it has material.
+        std::vector<te::TimeRange> uncovered { range };
+
+        for (auto& take : takes)
+        {
+            if (take.row >= firstRecordedRow)
+                continue;
+
+            std::vector<te::TimeRange> rest;
+
+            for (auto& u : uncovered)
+            {
+                auto part = u.getIntersectionWith (take.range);
+
+                if (part.getLength().inSeconds() < touchingSeconds)
+                {
+                    rest.push_back (u);
+                    continue;
+                }
+
+                compRange (*ct, part, take.row);
+
+                if (u.getStart() < part.getStart())     rest.push_back (u.withEnd (part.getStart()));
+                if (part.getEnd() < u.getEnd())         rest.push_back (u.withStart (part.getEnd()));
+            }
+
+            uncovered = rest;
+        }
+
+        // Where nothing was underneath, the recording goes.
+        for (auto& u : uncovered)
+        {
+            juce::ReferenceCountedArray<te::Clip> inRange;
+
+            for (auto c : ct->getClips())
+                if (c->getEditTimeRange().overlaps (u))
+                    inRange.add (c);
+
+            for (auto c : inRange)
+                if (getActiveTake (*c) >= firstRecordedRow)
+                    te::deleteRegionOfClip (*c, u);
+        }
+
+        // The recording's takes go from the pieces that held them, unless a piece still plays one
+        // (the user comped part of the recording elsewhere: then they stay available).
+        te::Clip::Ptr survivor;
+
+        for (auto c : ct->getClips())
+            if (c->getEditTimeRange().overlaps (range) && c->state.getChildWithName (te::IDs::TAKES).getNumChildren() > 1)
+            {
+                survivor = c;
+                break;
+            }
+
+        if (survivor == nullptr)
+            return true;
+
+        auto comp = getComp (*survivor);
+
+        for (auto c : comp)
+            if (getActiveTake (*c) >= firstRecordedRow)
+                return true;
+
+        std::set<int> used;
+
+        for (int row = 0; row < firstRecordedRow; ++row)
+            used.insert (row);
+
+        keepOnlyRows (comp, used);
+        return true;
     }
 
     juce::ReferenceCountedArray<te::Clip> getComp (te::Clip& clip)
@@ -748,7 +901,10 @@ namespace cdaw::CompOps
         if (ct == nullptr)
             return comp;
 
+        // In time order: a clip recorded over others sits last in the track's list, not between them.
         auto clips = ct->getClips();
+        std::stable_sort (clips.begin(), clips.end(), [] (te::Clip* a, te::Clip* b)
+                          { return a->getPosition().getStart() < b->getPosition().getStart(); });
         auto index = clips.indexOf (&clip);
 
         auto touching = [] (te::Clip& a, te::Clip& b)
@@ -818,68 +974,12 @@ namespace cdaw::CompOps
 
     void deleteUnusedTakes (te::Clip& clip)
     {
-        auto* um = &clip.edit.getUndoManager();
         auto comp = getComp (clip);
         std::set<int> used;
 
         for (auto c : comp)
             used.insert (getActiveTake (*c));
 
-        // The lanes that stay close up.
-        std::map<int, int> newRows;
-
-        for (auto row : used)
-            if (row >= 0)
-                newRows[row] = (int) newRows.size();
-
-        for (auto c : comp)
-        {
-            prepareForMoreTakes (*c);
-
-            auto takes = readTakes (*c);
-            auto tree = c->state.getChildWithName (te::IDs::TAKES);
-
-            if (auto mc = dynamic_cast<te::MidiClip*> (c))
-            {
-                // The clip's list of sequences only ever grows at its end, and undo must rebuild it
-                // in the same order as the tree: from the first take to go, the rest are rewritten.
-                int first = tree.getNumChildren();
-
-                for (auto& t : takes)
-                    if (used.count (t.row) == 0)
-                        first = juce::jmin (first, t.index);
-
-                if (first == tree.getNumChildren())
-                    continue;
-
-                auto activeRow = getActiveTake (*c);
-                auto oldCount = tree.getNumChildren();
-                mc->setCurrentTake (0);
-
-                for (int i = first; i < oldCount; ++i)
-                    if (used.count ((int) tree.getChild (i).getProperty (rowID)) > 0)
-                        tree.addChild (tree.getChild (i).createCopy(), -1, um);
-
-                for (int i = oldCount; --i >= first;)
-                    tree.removeChild (i, um);
-
-                for (auto child : tree)
-                    child.setProperty (rowID, newRows[(int) child.getProperty (rowID)], um);
-
-                for (auto& t : readTakes (*c))
-                    if (t.row == newRows[activeRow])
-                        mc->setCurrentTake (t.index);
-            }
-            else
-            {
-                for (auto& t : takes)
-                {
-                    if (used.count (t.row) == 0)
-                        tree.removeChild (t.state, um);
-                    else
-                        t.state.setProperty (rowID, newRows[t.row], um);
-                }
-            }
-        }
+        keepOnlyRows (comp, used);
     }
 }

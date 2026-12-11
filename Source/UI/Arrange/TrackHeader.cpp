@@ -101,15 +101,7 @@ namespace cdaw
 
             monitorButton.onClick = [this, at]
             {
-                using MM = te::InputDevice::MonitorMode;
-                auto mode = TrackOps::getMonitorMode (*at);
-                auto next = mode == MM::automatic ? MM::on : mode == MM::on ? MM::off : MM::automatic;
-                TrackOps::setMonitorMode (*at, next);
-
-                if (TrackOps::countTracksSharingInput (*at) > 1)
-                    host.getViewState().edit.engine.getUIBehaviour()
-                        .showWarningMessage ("Monitoring applies to the input, so it also affects other tracks using it.");
-
+                TrackOps::setMonitoring (*at, ! TrackOps::isMonitoring (*at));
                 refreshButtons();
             };
 
@@ -219,11 +211,7 @@ namespace cdaw
             armButton.setToggleState (input != nullptr && input->isRecordingEnabled (at->itemID), juce::dontSendNotification);
             armButton.setAlpha (input != nullptr ? 1.0f : 0.5f);
 
-            using MM = te::InputDevice::MonitorMode;
-            auto mode = input != nullptr ? input->getInputDevice().getMonitorMode() : MM::automatic;
-            monitorButton.setButtonText (mode == MM::automatic ? "A" : "I");
-            monitorButton.setToggleState (mode == MM::on || (mode == MM::automatic && input != nullptr && input->isLivePlayEnabled (*at)),
-                                          juce::dontSendNotification);
+            monitorButton.setToggleState (TrackOps::isMonitoring (*at), juce::dontSendNotification);
             monitorButton.setAlpha (input != nullptr ? 1.0f : 0.5f);
 
             auto inName = input != nullptr ? input->getInputDevice().getAliasOrName() : juce::String ("No input");

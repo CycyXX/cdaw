@@ -121,6 +121,7 @@ namespace cdaw::TrackOps
         if (track != nullptr)
         {
             track->state.setProperty (ViewIDs::cdawChannels, mode == ChannelMode::stereo ? "stereo" : "mono", nullptr);
+            track->state.setProperty (ViewIDs::cdawMonitor, false, nullptr);   // hear the input only when asked to
             track->setName (name.isNotEmpty() ? name : makeUniqueName (edit, "Audio"));
             track->setColour (colour);
         }
@@ -160,6 +161,7 @@ namespace cdaw::TrackOps
             {
                 assignInput (*track, in);
                 setArmed (*track, arm);
+                track->state.setProperty (ViewIDs::cdawMonitor, arm, nullptr);   // played notes are heard at once
                 break;
             }
         }
@@ -328,34 +330,21 @@ namespace cdaw::TrackOps
             in->setRecordingEnabled (track.itemID, armed);
     }
 
-    te::InputDevice::MonitorMode getMonitorMode (te::AudioTrack& track)
+    bool isMonitoring (te::AudioTrack& track)
     {
-        if (auto in = getAssignedInput (track))
-            return in->getInputDevice().getMonitorMode();
-
-        return te::InputDevice::MonitorMode::automatic;
+        auto setting = track.state[ViewIDs::cdawMonitor];
+        return setting.isVoid() ? isArmed (track) : (bool) setting;
     }
 
-    void setMonitorMode (te::AudioTrack& track, te::InputDevice::MonitorMode mode)
+    void setMonitoring (te::AudioTrack& track, bool monitor)
     {
-        if (auto in = getAssignedInput (track))
-            in->getInputDevice().setMonitorMode (mode);
-    }
+        if (isMonitoring (track) == monitor && ! track.state[ViewIDs::cdawMonitor].isVoid())
+            return;
 
-    bool isMonitoringLive (te::AudioTrack& track)
-    {
-        if (auto in = getAssignedInput (track))
-            return in->isLivePlayEnabled (track);
+        track.state.setProperty (ViewIDs::cdawMonitor, monitor, nullptr);
 
-        return false;
-    }
-
-    int countTracksSharingInput (te::AudioTrack& track)
-    {
-        if (auto in = getAssignedInput (track))
-            return in->getTargets().size();
-
-        return 0;
+        // The live input is a node of the playback graph: rebuild it.
+        track.edit.restartPlayback();
     }
 
     //==============================================================================

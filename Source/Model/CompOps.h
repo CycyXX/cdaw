@@ -61,8 +61,17 @@ namespace cdaw
         void stepTake (te::Clip&, int direction);
 
         /** Called when a recording lands: whatever it overlaps on its track becomes takes in the
-            recording's lanes, and the recording plays over the range it covers. */
-        void absorbRecording (te::Clip& recorded);
+            recording's lanes, and the recording plays over the range it covers.
+            Returns the first lane of the recording's own takes (0 when it covered nothing: all of
+            its lanes are its own); the lanes below it hold what was there before. */
+        int absorbRecording (te::Clip& recorded);
+
+        /** Takes the recording back: where it has just been recorded over older material, that
+            material plays again (the best lane below `firstRecordedRow` that has something for each
+            part) and the recording's takes are forgotten. Parts with nothing underneath are deleted.
+            False, with nothing changed, if there is nothing to fall back to or the clip doesn't play
+            the recording: delete it like any clip. */
+        bool discardRecording (te::Clip&, int firstRecordedRow);
 
         /** The clip and the pieces around it that form one comp: touching it and sharing takes with it. */
         juce::ReferenceCountedArray<te::Clip> getComp (te::Clip&);

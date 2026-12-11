@@ -147,12 +147,8 @@ namespace cdaw
                 armButton.setColour (juce::TextButton::buttonOnColourId, Palette::record);
                 monitorButton.setColour (juce::TextButton::buttonOnColourId, Palette::monitor);
                 armButton.onClick = [at] { TrackOps::setArmed (*at, ! TrackOps::isArmed (*at)); };
-                monitorButton.onClick = [at]
-                {
-                    using MM = te::InputDevice::MonitorMode;
-                    auto m = TrackOps::getMonitorMode (*at);
-                    TrackOps::setMonitorMode (*at, m == MM::automatic ? MM::on : m == MM::on ? MM::off : MM::automatic);
-                };
+                monitorButton.setTooltip ("Input monitoring: hear this track's input while playing or recording");
+                monitorButton.onClick = [at] { TrackOps::setMonitoring (*at, ! TrackOps::isMonitoring (*at)); };
                 addAndMakeVisible (armButton);
                 addAndMakeVisible (monitorButton);
             }
@@ -248,10 +244,7 @@ namespace cdaw
                     inputButton.setButtonText (in != nullptr ? in->getInputDevice().getAliasOrName() : juce::String ("No input"));
 
                 armButton.setToggleState (in != nullptr && in->isRecordingEnabled (at->itemID), juce::dontSendNotification);
-                using MM = te::InputDevice::MonitorMode;
-                auto m = in != nullptr ? in->getInputDevice().getMonitorMode() : MM::automatic;
-                monitorButton.setButtonText (m == MM::automatic ? "A" : "I");
-                monitorButton.setToggleState (m == MM::on || (m == MM::automatic && in != nullptr && in->isLivePlayEnabled (*at)), juce::dontSendNotification);
+                monitorButton.setToggleState (TrackOps::isMonitoring (*at), juce::dontSendNotification);
             }
         }
     }

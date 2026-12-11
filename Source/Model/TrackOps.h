@@ -55,10 +55,12 @@ namespace cdaw
         bool isArmed (te::AudioTrack&);
         void setArmed (te::AudioTrack&, bool);
 
-        te::InputDevice::MonitorMode getMonitorMode (te::AudioTrack&);
-        void setMonitorMode (te::AudioTrack&, te::InputDevice::MonitorMode);
-        bool isMonitoringLive (te::AudioTrack&);
-        int countTracksSharingInput (te::AudioTrack&);
+        /** Whether the track plays its input through (to hear it while playing or recording). It's the
+            track's own setting: tracks sharing an input don't affect each other. A track that was never
+            given one follows its record-enable (what the old "auto" mode did). The engine reads the same
+            property (see cmake/PatchTracktion.cmake). */
+        bool isMonitoring (te::AudioTrack&);
+        void setMonitoring (te::AudioTrack&, bool);
 
         //==============================================================================
         // Mono / stereo audio inputs. The hardware channels are grouped into mono inputs and

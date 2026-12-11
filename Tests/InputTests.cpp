@@ -1,4 +1,5 @@
 #include "TestEngine.h"
+#include "Model/ClipOps.h"
 #include "Model/CompOps.h"
 #include "Model/EditViewState.h"
 #include "Model/MissingMedia.h"
@@ -87,6 +88,36 @@ namespace cdaw::test
                     expect (rangeOf (*a) == std::pair (0, 1));
                     expect (rangeOf (*b) == std::pair (1, 1));
                     expectEquals (countWaveInputs (dm), 4);
+                }
+
+                beginTest ("Monitoring and arming belong to the track, also on a shared input");
+                {
+                    TrackOps::assignAudioInput (*b, 0, 1);      // Vocal joins Guitar on In 1
+                    auto* input = TrackOps::getAssignedInput (*a);
+                    expect (input != nullptr && input == TrackOps::getAssignedInput (*b), "Both tracks use In 1");
+
+                    expect (! TrackOps::isMonitoring (*a) && ! TrackOps::isMonitoring (*b), "New tracks don't monitor");
+                    TrackOps::setMonitoring (*a, true);
+                    expect (TrackOps::isMonitoring (*a) && ! TrackOps::isMonitoring (*b));
+                    expect (input->isLivePlayEnabled (*a), "Guitar plays its input through");
+                    expect (! input->isLivePlayEnabled (*b), "Vocal doesn't, on the same input");
+
+                    TrackOps::setArmed (*b, true);
+                    expect (TrackOps::isArmed (*b), "Vocal is armed");
+                    expect (! TrackOps::isArmed (*a), "Guitar isn't, on the same input");
+                    expect (! input->isLivePlayEnabled (*b), "Arming doesn't switch monitoring on");
+                    expect (input->isLivePlayEnabled (*a), "...and doesn't switch it off elsewhere");
+
+                    TrackOps::setMonitoring (*a, false);
+                    TrackOps::setMonitoring (*b, true);
+                    expect (! input->isLivePlayEnabled (*a) && input->isLivePlayEnabled (*b));
+
+                    // A track from before the setting follows its record-enable, as "auto" did.
+                    b->state.removeProperty (ViewIDs::cdawMonitor, nullptr);
+                    expect (TrackOps::isMonitoring (*b) == TrackOps::isArmed (*b));
+                    expect (input->isLivePlayEnabled (*b) == TrackOps::isArmed (*b));
+                    TrackOps::setArmed (*b, false);
+                    TrackOps::setMonitoring (*b, false);
                 }
 
                 beginTest ("A stereo track pairs the channels; tracks on them lose their input");
@@ -401,6 +432,12 @@ namespace cdaw::test
                     for (auto c : track->getClips())
                         expectEquals (CompOps::getNumTakes (*c), 2);
 
+                    // What was just recorded is selected, ready to be deleted.
+                    auto selected = ClipOps::getSelectedClips (session.getSelectionManager());
+                    expectEquals (selected.size(), 1, "Only the new recording is selected");
+                    expect (selected.contains (clipAt (*track, 0.6)));
+                    expectEquals (session.getRecordedFirstRow (*clipAt (*track, 0.6)), 1, "Its takes start after the old one");
+
                     expectEquals (CompOps::getActiveTake (*clipAt (*track, 0.2)), 0);
                     expectEquals (CompOps::getActiveTake (*clipAt (*track, 0.6)), 1);
                     expectEquals (CompOps::getActiveTake (*track->getClips()[2]), 0);
@@ -419,6 +456,34 @@ namespace cdaw::test
                     expectEquals (track->getClips().size(), 3);
                     expectEquals (CompOps::getMaxTakesOnTrack (*track), 2);
                     expect (wave->getMergeMode() == replaceMode);
+                }
+
+                beginTest ("Deleting what was just recorded brings the old material back");
+                {
+                    record (transport, 0.5, 0.4);       // a third pass over the second
+                    auto* recorded = clipAt (*track, 0.6);
+                    auto firstRow = session.getRecordedFirstRow (*recorded);
+                    expectEquals (firstRow, 2, "Two passes were there before");
+                    expectEquals (CompOps::getActiveTake (*recorded), 2);
+
+                    edit.getUndoManager().beginNewTransaction ("Delete");
+                    expect (CompOps::discardRecording (*recorded, firstRow));
+                    expectEquals (CompOps::getMaxTakesOnTrack (*track), 2, "Its lane is gone");
+
+                    auto* now = clipAt (*track, 0.6);
+                    expect (now != nullptr, "Something plays where it was");
+
+                    if (now != nullptr)
+                        expectEquals (CompOps::getActiveTake (*now), 1, "The second pass plays again");
+
+                    edit.getUndoManager().undo();
+                    expectEquals (CompOps::getMaxTakesOnTrack (*track), 3);
+                    expectEquals (CompOps::getActiveTake (*clipAt (*track, 0.6)), 2);
+
+                    // And discarded, for what follows: the second pass plays.
+                    edit.getUndoManager().redo();
+                    expectEquals (CompOps::getMaxTakesOnTrack (*track), 2);
+                    expectEquals (CompOps::getActiveTake (*clipAt (*track, 0.6)), 1);
                 }
 
                 TrackOps::setArmed (*track, false);

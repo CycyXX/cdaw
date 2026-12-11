@@ -200,6 +200,18 @@ namespace cdaw
         return *fileOperations;
     }
 
+    void ProjectSession::recordingStarted (te::SyncPoint, std::optional<te::TimeRange>)
+    {
+        recordedFirstRow.clear();
+        selectedRecording = false;
+    }
+
+    int ProjectSession::getRecordedFirstRow (const te::Clip& clip) const
+    {
+        auto found = recordedFirstRow.find (clip.itemID.toString());
+        return found != recordedFirstRow.end() ? found->second : 0;
+    }
+
     void ProjectSession::recordingAboutToStop (te::InputDeviceInstance& in, te::EditItemID)
     {
         if (auto* wave = dynamic_cast<te::WaveInputDevice*> (&in.getInputDevice()))
@@ -213,13 +225,28 @@ namespace cdaw
             if (wave->getMergeMode() == te::WaveInputDevice::getMergeModes()[0])
                 wave->setMergeMode (te::WaveInputDevice::getMergeModes()[1]);
 
+        // What was just recorded is selected, so it can be deleted at once. (Several inputs finish one
+        // after the other: the first clears what was selected, the rest add to it.)
+        if (! selectedRecording)
+        {
+            selectionManager.deselectAll();
+            selectedRecording = true;
+        }
+
         // MIDI in overdub or replace mode has dealt with what was there.
+        bool dealtWith = false;
+
         if (auto* midi = dynamic_cast<te::MidiInputDevice*> (&in.getInputDevice()))
-            if (midi->mergeRecordings || midi->replaceExistingClips)
-                return;
+            dealtWith = midi->mergeRecordings || midi->replaceExistingClips;
 
         for (auto c : clips)
-            CompOps::absorbRecording (*c);
+        {
+            if (! dealtWith)
+                if (auto first = CompOps::absorbRecording (*c); first > 0)
+                    recordedFirstRow[c->itemID.toString()] = first;
+
+            selectionManager.addToSelection (c);
+        }
     }
 
     bool ProjectSession::stopRecordingKeepingTakes()

@@ -377,7 +377,21 @@ namespace cdaw
         {
             edit.getUndoManager().beginNewTransaction ("Delete clips");
             sm.deselectAll();
-            ClipOps::deleteClips (clips);
+
+            // A recording made over older material: deleting it brings that material back.
+            juce::ReferenceCountedArray<te::Clip> held;
+            for (auto c : clips)
+                held.add (c);
+
+            juce::Array<te::Clip*> plain;
+
+            for (auto c : held)
+                if (c->state.getParent().isValid() && ! CompOps::discardRecording (*c, s->getRecordedFirstRow (*c)))
+                    plain.add (c);
+
+            // Putting the old material back can have merged or removed some of the others.
+            plain.removeIf ([] (te::Clip* c) { return ! c->state.getParent().isValid(); });
+            ClipOps::deleteClips (plain);
         }
         else if (s->getViewState().hasRange())
         {
