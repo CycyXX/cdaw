@@ -188,10 +188,10 @@ namespace cdaw
             addAndMakeVisible (*arrangeView);
             addAndMakeVisible (*inspector);
 
-            // Bottom panel: the mixer is open by default; remember the last choice.
+            // Bottom panel: always opens on the mixer; whether it is shown is remembered.
             auto& settings = AppContext::get().settings;
             showLowerZone = settings.getBool (SettingKeys::lowerZoneVisible, true);
-            lowerZone->showPage ((LowerZone::Page) settings.getInt (SettingKeys::lowerZonePage, (int) LowerZone::Page::mixer));
+            lowerZone->showPage (LowerZone::Page::mixer);
         }
         else
         {
