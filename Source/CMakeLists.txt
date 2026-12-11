@@ -10,11 +10,18 @@ file(GLOB_RECURSE CDAW_PLUGIN_SOURCES CONFIGURE_DEPENDS
     "${CDAW_PLUGINS_DIR}/Shared/*.cpp"
     "${CDAW_PLUGINS_DIR}/Shared/*.h")
 
-# Images compiled into the exe (splash screen logo).
+# Images compiled into the exe: the splash screen logo, and on Linux the app icons that
+# FileAssociation.cpp writes out (Windows and macOS take theirs from the exe / bundle).
+set(CDAW_BINARY_SOURCES "${CMAKE_SOURCE_DIR}/resources/logo/splash_logo.png")
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    list(APPEND CDAW_BINARY_SOURCES
+        "${CMAKE_SOURCE_DIR}/resources/logo/cdaw-logo-1024.png"
+        "${CMAKE_SOURCE_DIR}/resources/logo/cdaw-logo-small.png")
+endif()
 juce_add_binary_data(cdaw_binary
     NAMESPACE CDAWBinary
     HEADER_NAME CDAWBinary.h
-    SOURCES "${CMAKE_SOURCE_DIR}/resources/logo/splash_logo.png")
+    SOURCES ${CDAW_BINARY_SOURCES})
 
 add_library(cdaw_lib STATIC ${CDAW_LIB_SOURCES} ${CDAW_PLUGIN_SOURCES})
 target_link_libraries(cdaw_lib PUBLIC cdaw_modules cdaw_binary)
@@ -53,8 +60,23 @@ target_link_libraries(CDAW PRIVATE cdaw_lib)
 target_precompile_headers(CDAW REUSE_FROM cdaw_lib)
 cdaw_apply_compile_options(CDAW)
 
+# Function names in crash reports and the hang watchdog's stacks: on Linux they come from the
+# executable's own symbol table (dladdr), which is only complete if it's exported.
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    set_target_properties(CDAW PROPERTIES ENABLE_EXPORTS ON)
+endif()
+
 # Ship the drum maps next to the executable.
 add_custom_command(TARGET CDAW POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_directory
         "${CMAKE_SOURCE_DIR}/resources/drummaps"
         "$<TARGET_FILE_DIR:CDAW>/DrumMaps")
+
+# Publishing: scripts/publish.cmake runs "cmake --install --component app --prefix dist/CDAW", the same
+# on every platform. The executable and DrumMaps/ sit side by side, as DrumMapLibrary expects.
+install(TARGETS CDAW RUNTIME DESTINATION . COMPONENT app)
+install(DIRECTORY "${CMAKE_SOURCE_DIR}/resources/drummaps/" DESTINATION DrumMaps COMPONENT app)
+if(MSVC)
+    # Symbols next to the exe, so crash reports can name the functions involved.
+    install(FILES "$<TARGET_PDB_FILE:CDAW>" DESTINATION . COMPONENT app OPTIONAL)
+endif()

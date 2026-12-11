@@ -12,5 +12,9 @@ if(MSVC)
     target_link_options(CDAW_Tests PRIVATE /DEBUG)
 endif()
 
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    set_target_properties(CDAW_Tests PROPERTIES ENABLE_EXPORTS ON)
+endif()
+
 add_test(NAME CDAW_Tests COMMAND CDAW_Tests)
 set_tests_properties(CDAW_Tests PROPERTIES TIMEOUT 600)

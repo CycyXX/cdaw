@@ -31,7 +31,7 @@ set(TE_ADD_TESTS OFF CACHE BOOL "" FORCE)
 
 set(TE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/third_party/tracktion_engine")
 if(NOT EXISTS "${TE_DIR}/modules/juce/CMakeLists.txt")
-    message(FATAL_ERROR "Tracktion Engine / JUCE sources missing. Run scripts\\bootstrap.ps1 first.")
+    message(FATAL_ERROR "Tracktion Engine / JUCE sources missing. Run: cmake -P scripts/bootstrap.cmake")
 endif()
 
 add_subdirectory("${TE_DIR}" tracktion_engine EXCLUDE_FROM_ALL)
@@ -40,10 +40,10 @@ include(cmake/CDAWModules.cmake)
 
 # The C- plugins live in their own repository, as a submodule. CDAW compiles their shared code into its
 # built-in effects (Source/CMakeLists.txt). It also builds their VST3s, using the JUCE Tracktion brings, because
-# its tests compare against them. It doesn't install them: cdaw-plugins does that, with its scripts\install.ps1.
+# its tests compare against them. It doesn't install them: cdaw-plugins does that, with its install script.
 set(CDAW_PLUGINS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/third_party/cdaw-plugins")
 if(NOT EXISTS "${CDAW_PLUGINS_DIR}/CMakeLists.txt")
-    message(FATAL_ERROR "The plugins are missing. Run scripts\\bootstrap.ps1 first.")
+    message(FATAL_ERROR "The plugins are missing. Run: cmake -P scripts/bootstrap.cmake")
 endif()
 
 add_subdirectory(Source)
