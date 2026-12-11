@@ -7,6 +7,7 @@ namespace cdaw::AudioDeviceSetup
     static constexpr const char* asioDefaultAppliedKey = "asioDefaultApplied";
     static constexpr const char* preferredDeviceKey = "preferredAudioDevice";
 
+   #if JUCE_WINDOWS
     /** 0 = preferred hardware, 1 = other hardware, -1 = never pick automatically.
         Generic wrapper drivers (e.g. Steinberg's "Generic Low Latency ASIO Driver")
         crash some systems when opened, so they are only used if the user picks them. */
@@ -19,6 +20,7 @@ namespace cdaw::AudioDeviceSetup
         if (name.containsIgnoreCase ("FlexASIO"))              return -1;
         return 1;
     }
+   #endif
 
     /** Whether opening a device again with another sample rate or buffer size could work after this
         error. Not when the driver is busy (in use by another program), missing or unplugged; each
@@ -179,6 +181,7 @@ namespace cdaw::AudioDeviceSetup
         return false;
     }
 
+   #if JUCE_WINDOWS
     bool openStandIn (juce::AudioDeviceManager& adm, juce::StringArray& failed)
     {
         for (auto* type : adm.getAvailableDeviceTypes())
@@ -200,6 +203,48 @@ namespace cdaw::AudioDeviceSetup
         return tryOpen (adm, "Windows Audio", getDefaultDeviceName (adm, "Windows Audio"), failed,
                         getDefaultDeviceName (adm, "Windows Audio", true));
     }
+   #else
+    /** Linux and macOS have no driver zoo to choose from: the system's own audio route is the stand-in.
+        On Linux that's the ALSA devices PipeWire (or PulseAudio) provides, "pipewire" first, then
+        "default", then whatever ALSA lists first; JACK is left for the user to pick in the audio
+        settings, because JUCE's JACK type lists JACK clients, not sound cards, so it has no
+        "default". On macOS it's CoreAudio's default device. */
+    bool openStandIn (juce::AudioDeviceManager& adm, juce::StringArray& failed)
+    {
+        for (const char* typeName : { "ALSA", "CoreAudio" })
+        {
+            for (auto* type : adm.getAvailableDeviceTypes())
+            {
+                if (type->getTypeName() != typeName)
+                    continue;
+
+                type->scanForDevices();
+                auto outputs = type->getDeviceNames (false);
+                auto inputs = type->getDeviceNames (true);
+
+                juce::StringArray candidates;
+
+                for (const char* preferred : { "pipewire", "default" })
+                    for (auto& name : outputs)
+                        if (name.equalsIgnoreCase (preferred))
+                            candidates.addIfNotAlreadyThere (name);
+
+                if (auto fallback = getDefaultDeviceName (adm, typeName); fallback.isNotEmpty())
+                    candidates.addIfNotAlreadyThere (fallback);
+
+                for (auto& name : candidates)
+                {
+                    auto input = inputs.contains (name) ? name : getDefaultDeviceName (adm, typeName, true);
+
+                    if (tryOpen (adm, typeName, name, failed, input))
+                        return true;
+                }
+            }
+        }
+
+        return false;
+    }
+   #endif
 
     // Message thread only. The device change a pick causes arrives asynchronously, possibly just
     // after the settings closed: they count as showing for a moment longer.
@@ -219,7 +264,7 @@ namespace cdaw::AudioDeviceSetup
         return settingsShowing > 0 || juce::Time::getMillisecondCounterHiRes() / 1000.0 - settingsClosedAt < 2.0;
     }
 
-    juce::String ensureAsioDefault (te::Engine& engine, AppSettings& settings)
+    juce::String ensureDefaultDevice (te::Engine& engine, AppSettings& settings)
     {
         auto& dm = engine.getDeviceManager();
         auto& adm = dm.deviceManager;
@@ -297,7 +342,7 @@ namespace cdaw::AudioDeviceSetup
     {
         // Only a device picked in the device settings is a choice. Devices opened otherwise
         // (stand-ins at startup or by the AudioDeviceMonitor, or JUCE's own fallback when a
-        // Windows Audio device disappears) never replace it.
+        // Windows Audio / PipeWire device disappears) never replace it.
         if (! areSettingsShowing())
             return;
 

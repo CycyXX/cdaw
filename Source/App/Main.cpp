@@ -52,7 +52,7 @@ namespace cdaw
             context = std::make_unique<AppContext>();
 
             step ("Opening the audio device", 0.30);
-            deviceStatus = AudioDeviceSetup::ensureAsioDefault (context->engine(), context->settings);
+            deviceStatus = AudioDeviceSetup::ensureDefaultDevice (context->engine(), context->settings);
             context->deviceTracker = AudioDeviceSetup::trackPreferredDevice (context->engine(), context->settings);
             context->deviceMonitor = std::make_unique<AudioDeviceMonitor> (context->engine(), context->settings, [] (const juce::String& m)
             {

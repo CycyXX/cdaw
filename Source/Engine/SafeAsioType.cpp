@@ -1,4 +1,5 @@
 #include "SafeAsioType.h"
+#include <cstdlib>
 
 namespace cdaw
 {
@@ -81,6 +82,8 @@ namespace cdaw
 
     void registerAudioDeviceTypes (juce::AudioDeviceManager& adm)
     {
+        // JUCE only creates its own list of device types when none is registered, so every platform's types
+        // are named here.
        #if JUCE_ASIO
         if (auto* asio = juce::AudioIODeviceType::createAudioIODeviceType_ASIO())
             adm.addAudioDeviceType (std::make_unique<SafeAsioType> (std::unique_ptr<juce::AudioIODeviceType> (asio)));
@@ -92,6 +95,25 @@ namespace cdaw
 
         if (auto* exclusive = juce::AudioIODeviceType::createAudioIODeviceType_WASAPI (juce::WASAPIDeviceMode::exclusive))
             adm.addAudioDeviceType (std::unique_ptr<juce::AudioIODeviceType> (exclusive));
+       #endif
+
+       #if JUCE_LINUX
+        // PipeWire (the default on current distributions) serves ALSA applications through its "pipewire" and
+        // "default" PCM devices, and JACK applications through its own JACK layer. Ask it for CDAW's usual
+        // 48 kHz / 128 sample cycle (the same as the Windows default) unless the user has chosen otherwise.
+        if (juce::SystemStats::getEnvironmentVariable ("PIPEWIRE_QUANTUM", {}).isEmpty())
+            ::setenv ("PIPEWIRE_QUANTUM", "128/48000", 0);
+
+        if (auto* alsa = juce::AudioIODeviceType::createAudioIODeviceType_ALSA())
+            adm.addAudioDeviceType (std::unique_ptr<juce::AudioIODeviceType> (alsa));
+
+        if (auto* jack = juce::AudioIODeviceType::createAudioIODeviceType_JACK())
+            adm.addAudioDeviceType (std::unique_ptr<juce::AudioIODeviceType> (jack));
+       #endif
+
+       #if JUCE_MAC
+        if (auto* coreAudio = juce::AudioIODeviceType::createAudioIODeviceType_CoreAudio())
+            adm.addAudioDeviceType (std::unique_ptr<juce::AudioIODeviceType> (coreAudio));
        #endif
     }
 }

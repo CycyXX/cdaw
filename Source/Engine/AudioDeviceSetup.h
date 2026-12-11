@@ -9,11 +9,11 @@ namespace cdaw
     namespace AudioDeviceSetup
     {
         /** Reopens the device the user chose if the engine couldn't (it may have been busy at
-            the time). On first run (or when no device could be opened) switches to ASIO,
-            preferring hardware drivers such as "Yamaha Steinberg USB ASIO", at 48 kHz / 128
-            samples, then Windows Audio. A stand-in never replaces the chosen device. Returns a
-            status line. */
-        juce::String ensureAsioDefault (te::Engine&, AppSettings&);
+            the time). On first run (or when no device could be opened) picks a stand-in at 48 kHz /
+            128 samples: on Windows ASIO, preferring hardware drivers such as "Yamaha Steinberg USB
+            ASIO", then Windows Audio; on Linux PipeWire's ALSA device; on macOS CoreAudio's default.
+            A stand-in never replaces the chosen device. Returns a status line. */
+        juce::String ensureDefaultDevice (te::Engine&, AppSettings&);
 
         /** Short description for the status bar, e.g. "ASIO: Yamaha Steinberg USB ASIO  48 kHz  128 smp". */
         juce::String describeCurrentDevice (te::Engine&);
@@ -34,8 +34,9 @@ namespace cdaw
             driver objects to those. A device that won't open goes into `failed`. */
         bool openPreferred (juce::AudioDeviceManager&, const juce::XmlElement& preferred, juce::StringArray& failed);
 
-        /** Opens another working device: hardware ASIO drivers first, then Windows Audio. Devices in
-            `failed` (or that fail now) aren't tried. */
+        /** Opens another working device: on Windows hardware ASIO drivers first, then Windows Audio; on
+            Linux and macOS the system's own default route. Devices in `failed` (or that fail now)
+            aren't tried. */
         bool openStandIn (juce::AudioDeviceManager&, juce::StringArray& failed);
 
         /** While one exists, the device settings are on screen: nothing changes the device behind
@@ -63,7 +64,7 @@ namespace cdaw
             std::function<void (const juce::XmlElement&)> remember;
         };
 
-        /** Starts remembering the user's device choices in CDAW's settings (after ensureAsioDefault). */
+        /** Starts remembering the user's device choices in CDAW's settings (after ensureDefaultDevice). */
         std::unique_ptr<PreferredDeviceTracker> trackPreferredDevice (te::Engine&, AppSettings&);
     }
 }
