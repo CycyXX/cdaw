@@ -66,9 +66,13 @@ namespace cdaw::PluginUpdates
         auto output = process.readAllProcessOutput().trim();
         finished.signal();
         watchdog.join();
-        process.waitForProcessToFinish (5000);
 
-        return { ! timedOut && ! process.isRunning() && process.getExitCode() == 0, timedOut, output };
+        // Ask for the result once. On Linux and macOS JUCE reaps the child the first time isRunning() sees it
+        // end and remembers its exit code; asking isRunning() again afterwards finds nothing to reap and
+        // overwrites that code with 0, so every command would look like it succeeded.
+        const bool exited = process.waitForProcessToFinish (5000);
+
+        return { ! timedOut && exited && process.getExitCode() == 0, timedOut, output };
     }
 
     juce::File findSourceFolder (const juce::File& exe)
