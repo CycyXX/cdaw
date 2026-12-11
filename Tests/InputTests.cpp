@@ -454,7 +454,7 @@ namespace cdaw::test
                     TrackOps::setArmed (*looped, false);
                 }
 
-                beginTest ("Recording while playing with Loop on, but not looping, makes one plain clip");
+                beginTest ("Recording with Loop on, but not looping, makes one plain clip");
                 {
                     auto punch = TrackOps::addAudioTrack (edit, nullptr, nullptr, "Punch");
                     TrackOps::assignAudioInput (*punch, 2, 1);
@@ -490,6 +490,24 @@ namespace cdaw::test
                         {
                             expect (false, "No clip where it recorded, from " + juce::String (starts[i]));
                         }
+                    }
+
+                    // From stopped, with no loop range.
+                    transport.looping = true;
+                    transport.setLoopRange ({});
+                    record (transport, 16.0, 1.0);
+                    transport.looping = false;
+                    expectEquals (punch->getClips().size(), 4);
+
+                    if (auto* clip = clipAt (*punch, 16.5))
+                    {
+                        expectEquals ((int) CompOps::getTakes (*clip).size(), 0);
+                        expectWithinAbsoluteError (clip->getPosition().getStart().inSeconds(), 16.0, 0.1);
+                        expectWithinAbsoluteError (clip->getPosition().getLength().inSeconds(), 1.0, 0.3);
+                    }
+                    else
+                    {
+                        expect (false, "No clip where it recorded from stopped");
                     }
 
                     TrackOps::setArmed (*punch, false);

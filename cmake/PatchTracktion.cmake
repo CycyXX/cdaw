@@ -1,6 +1,7 @@
 # Loop playback: Tracktion refuses to play with Loop on and no loop range, and always starts inside the
 # loop. In CDAW, Play starts at the cursor: it loops from there if a loop range is ahead (or around the
-# cursor), and plays straight on if there's none or the cursor is past it. Like cmake/PatchJUCE.cmake,
+# cursor), and plays straight on if there's none or the cursor is past it. With no range, Record works
+# as with Loop off too. Like cmake/PatchJUCE.cmake,
 # this patches a fetched source at configure time. Safe to re-run; scripts/bootstrap.cmake undoes it.
 # Uses cdaw_patch from PatchJUCE.cmake.
 
@@ -117,6 +118,21 @@ function(cdaw_patch_tracktion te_dir)
 
     position = newPos;
 ]==])
+
+        # Record from stopped, with no loop range: as if Loop were off, not refused as too short a loop.
+        cdaw_patch(text [==[                if (looping)
+                {
+                    if (loopRange.getLength() < 2s)]==] [==[                const bool loopRecording = looping && loopRange.getLength() >= 0.01s; // CDAW
+
+                if (loopRecording)
+                {
+                    if (loopRange.getLength() < 2s)]==])
+
+        cdaw_patch(text [==[                    if (looping)
+                    {
+                        // The order of this is critical]==] [==[                    if (loopRecording)
+                    {
+                        // The order of this is critical]==])
 
         # Record pressed while playing.
         cdaw_patch(text [==[                punchInPoint = playbackContext->getSyncPoint();
