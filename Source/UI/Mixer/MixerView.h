@@ -44,15 +44,16 @@ namespace cdaw
         std::function<void()> onLayoutChanged;
 
         /** Slot rows this strip would like (its slots plus the "+" button); 0 if it has none. */
+        int getWantedInstrumentRows() const     { return instrument != nullptr ? 1 : 0; }
         int getWantedInsertRows() const;
         int getWantedSendRows() const;
 
-        /** Rows reserved for inserts and sends. The mixer gives every strip the same values so
-            the faders line up; a list longer than its rows scrolls. */
-        void setSectionRows (int insertRows, int sendRows);
+        /** Rows reserved for the instrument, inserts and sends. The mixer gives every strip the same
+            values so the faders line up; a list longer than its rows scrolls. */
+        void setSectionRows (int instrumentRows, int insertRows, int sendRows);
 
         /** Height of everything except the fader, for the given section rows. */
-        static int getFixedHeight (int insertRows, int sendRows);
+        static int getFixedHeight (int instrumentRows, int insertRows, int sendRows);
 
         static constexpr int minFaderHeight = 140;
 
@@ -78,10 +79,10 @@ namespace cdaw
 
         EditViewState& viewState;
         te::Track::Ptr track;     // null = master
-        std::unique_ptr<InsertSlots> inserts;
+        std::unique_ptr<InsertSlots> instrument, inserts;
         std::unique_ptr<SendSlots> sends;
         juce::Viewport insertsView, sendsView;
-        int insertRows = 2, sendRows = 2;
+        int instrumentRows = 0, insertRows = 2, sendRows = 2;
         std::unique_ptr<LevelMeter> meter;
         juce::Slider fader;
         PanKnob pan;

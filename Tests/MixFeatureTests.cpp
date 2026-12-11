@@ -61,6 +61,28 @@ namespace cdaw::test
                 expect (MixerOps::isPostFader (*MixerOps::getSends (*track).getFirst()), "the send is still after the fader");
             }
 
+            beginTest ("Replacing the instrument puts the new one ahead of the inserts");
+            {
+                auto edit = te::test_utilities::createTestEdit (engine, 1);
+                auto track = te::getAudioTracks (*edit)[0];
+                auto& list = track->pluginList;
+                auto create = [&] (const char* type) { return edit->getPluginCache().createNewPlugin (type, {}); };
+                auto effect = create (te::CompressorPlugin::xmlTypeName);
+                list.insertPlugin (effect, 0, nullptr);
+                expect (MixerOps::getInstrument (list) == nullptr);
+
+                auto first = create (te::FourOscPlugin::xmlTypeName);
+                list.insertPlugin (first, 1, nullptr);      // after the effect, as "+ Insert" used to put it
+                expect (MixerOps::getInstrument (list) == first.get(), "found wherever it is");
+
+                auto second = create (te::SamplerPlugin::xmlTypeName);
+                MixerOps::setInstrument (list, second);
+                const auto inserts = MixerOps::getInserts (*track);
+                expectEquals (inserts.size(), 2, "the old instrument is gone");
+                expect (inserts[0] == second.get() && inserts[1] == effect.get());
+                expect (MixerOps::getInstrument (list) == second.get());
+            }
+
             beginTest ("A sidechained compressor ducks only while the key track plays");
             {
                 auto edit = te::test_utilities::createTestEdit (engine, 2);

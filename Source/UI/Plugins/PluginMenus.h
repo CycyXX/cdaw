@@ -4,7 +4,7 @@
 
 namespace cdaw::PluginMenus
 {
-    enum class Kind { effects, instruments, all };
+    enum class Kind { effects, instruments };
 
     /** Creates a plugin instance (VST3 or built-in) from a description. */
     te::Plugin::Ptr createPlugin (te::Edit&, const juce::PluginDescription&);
@@ -16,7 +16,10 @@ namespace cdaw::PluginMenus
     /** Menu of plugins grouped by manufacturer, plus built-ins. Calls back with the chosen description. */
     juce::PopupMenu createMenu (te::Engine&, Kind, std::function<void (const juce::PluginDescription&)>);
 
-    /** Inserts a plugin chosen from a menu into track's plugin list at index (-1 = before the volume plugin). */
+    /** Menu that makes the chosen instrument the list's instrument, replacing any it has. */
+    juce::PopupMenu createInstrumentMenu (te::PluginList&);
+
+    /** Inserts an effect chosen from a menu into track's plugin list at index (-1 = before the volume plugin). */
     void showInsertMenu (te::Track&, int index, juce::Component* target);
     void showInsertMenu (te::PluginList&, int index, juce::Component* target);
 

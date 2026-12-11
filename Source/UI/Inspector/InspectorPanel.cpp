@@ -122,6 +122,7 @@ namespace cdaw
 
     void InspectorPanel::setTrack (te::Track* t)
     {
+        instrument.reset();
         inserts.reset();
         sends.reset();
         meter->detach();
@@ -143,6 +144,12 @@ namespace cdaw
         pan.setVisible (volume.isVisible());
         volumeLabel.setVisible (volume.isVisible());
         meter->setVisible (track != nullptr);
+
+        if (hasPlugins && kind == TrackKind::instrument)
+        {
+            instrument = std::make_unique<InsertSlots> (track, false, InsertSlots::Part::instrument);
+            addAndMakeVisible (*instrument);
+        }
 
         if (hasPlugins)
         {
@@ -240,6 +247,7 @@ namespace cdaw
         };
 
         header (routingHeaderArea, "ROUTING");
+        header (instrumentHeaderArea, "INSTRUMENT");
         header (insertsHeaderArea, "INSERTS");
         header (sendsHeaderArea, "SENDS");
         header (faderHeaderArea, "LEVEL");
@@ -251,7 +259,7 @@ namespace cdaw
         nameLabel.setBounds (r.removeFromTop (24));
         r.removeFromTop (4);
 
-        routingHeaderArea = insertsHeaderArea = sendsHeaderArea = faderHeaderArea = {};
+        routingHeaderArea = instrumentHeaderArea = insertsHeaderArea = sendsHeaderArea = faderHeaderArea = {};
 
         if (track == nullptr)
             return;
@@ -265,6 +273,13 @@ namespace cdaw
                 b->setBounds (r.removeFromTop (24));
                 r.removeFromTop (3);
             }
+        }
+
+        if (instrument != nullptr)
+        {
+            r.removeFromTop (6);
+            instrumentHeaderArea = r.removeFromTop (16);
+            instrument->setBounds (r.removeFromTop (instrument->getIdealHeight()));
         }
 
         if (inserts != nullptr)

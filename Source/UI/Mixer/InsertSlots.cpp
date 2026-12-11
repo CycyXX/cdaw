@@ -24,7 +24,19 @@ namespace cdaw
             addAndMakeVisible (power);
 
             name.setButtonText (plugin->getName() + (plugin->isMissing() ? " (missing)" : ""));
-            name.setTooltip (plugin->getName() + " - click to open, drag to reorder, right-click for options");
+            const bool isInstrument = owner.part == Part::instrument;
+            name.setTooltip (plugin->getName() + (isInstrument ? " - click to open, right-click for options"
+                                                               : " - click to open, drag to reorder, right-click for options"));
+
+            if (isInstrument)
+            {
+                name.setColour (juce::TextButton::buttonColourId, Palette::accentDim.withAlpha (0.5f));
+                change.setButtonText (juce::String::charToString ((juce::juce_wchar) 0x25BE));
+                change.setTooltip ("Choose another instrument");
+                change.onClick = [this] { owner.showInstrumentMenu (change); };
+                addAndMakeVisible (change);
+            }
+
             name.onClick = [this] { if (! dragged) showWindow(); };     // a drag that ends on the name isn't a click
             name.setColour (juce::TextButton::textColourOffId, plugin->isEnabled() ? Palette::text : Palette::textDisabled);
             name.addMouseListener (this, false);
@@ -57,7 +69,8 @@ namespace cdaw
         // Dragging the name reorders the inserts (an instrument stays first).
         void mouseDrag (const juce::MouseEvent& e) override
         {
-            if (e.mods.isPopupMenu() || plugin->isSynth() || (! dragged && e.getDistanceFromDragStart() < 5))
+            if (e.mods.isPopupMenu() || owner.part == Part::instrument || plugin->isSynth()
+                 || (! dragged && e.getDistanceFromDragStart() < 5))
                 return;
 
             dragged = true;
@@ -78,7 +91,6 @@ namespace cdaw
                 return;
 
             auto p = plugin;
-            auto* track = p->getOwnerTrack();
             auto* owningList = p->getOwnerList();
             juce::PopupMenu m;
             m.addItem ("Open Editor", [this] { showWindow(); });
@@ -88,25 +100,29 @@ namespace cdaw
                 p->setEnabled (! p->isEnabled());
             });
 
-            juce::ignoreUnused (track);
-
-            if (owningList != nullptr)
+            if (owningList != nullptr && owner.part == Part::instrument)
             {
-                juce::Array<te::Plugin*> inserts;
-                for (auto other : owningList->getPlugins())
-                    if (MixerOps::isInsertPlugin (*other))
-                        inserts.add (other);
+                m.addSubMenu ("Replace with", PluginMenus::createInstrumentMenu (*owningList));
+            }
+            else if (owningList != nullptr)
+            {
+                const auto inserts = owner.allInserts();
+                const int row = owner.rows.indexOf (this), count = owner.rows.size();
 
-                auto idx = inserts.indexOf (p.get());
-                auto moveTo = [p, owningList] (int slot)
+                // The gap before row `r`, counted among all the list's inserts (see MixerOps::moveInsert).
+                auto gapBefore = [&] (int r) { return r < count ? inserts.indexOf (owner.rows[r]->plugin.get()) : inserts.size(); };
+                auto addMove = [&] (const char* text, bool possible, int slot)
                 {
-                    p->edit.getUndoManager().beginNewTransaction ("Move plugin");
-                    MixerOps::moveInsert (*owningList, *p, slot);
+                    m.addItem (text, possible, false, [p, owningList, slot]
+                    {
+                        p->edit.getUndoManager().beginNewTransaction ("Move plugin");
+                        MixerOps::moveInsert (*owningList, *p, slot);
+                    });
                 };
 
-                const bool pinned = p->isSynth() || (idx == 1 && inserts.getFirst()->isSynth());
-                m.addItem ("Move Up", idx > 0 && ! pinned, false, [moveTo, idx] { moveTo (idx - 1); });
-                m.addItem ("Move Down", idx < inserts.size() - 1 && ! p->isSynth(), false, [moveTo, idx] { moveTo (idx + 2); });
+                const bool pinned = p->isSynth() || (! owner.instrumentTrack && row == 1 && owner.rows[0]->plugin->isSynth());
+                addMove ("Move Up", row > 0 && ! pinned, row > 0 ? gapBefore (row - 1) : 0);
+                addMove ("Move Down", row < count - 1 && ! p->isSynth(), gapBefore (juce::jmin (row + 2, count)));
             }
 
             if (MixerOps::canSidechain (*p))
@@ -168,6 +184,9 @@ namespace cdaw
                 latencyArea = r.removeFromRight (40);
             }
 
+            if (change.isVisible())
+                change.setBounds (r.removeFromRight (compact ? 18 : r.getHeight()));
+
             name.setBounds (r);
         }
 
@@ -204,22 +223,35 @@ namespace cdaw
         bool compact;
         InsertSlots& owner;
         bool dragged = false;
-        juce::TextButton power, name, remove;
+        juce::TextButton power, name, change, remove;
         juce::Rectangle<int> latencyArea;
         double latencyMs = 0.0;
         juce::String sidechainName;
     };
 
-    InsertSlots::InsertSlots (te::Track::Ptr t, bool c) : InsertSlots (t->pluginList, c)
+    InsertSlots::InsertSlots (te::Track::Ptr t, bool c, Part partToShow) : InsertSlots (t->pluginList, c, partToShow)
     {
         track = t;
     }
 
-    InsertSlots::InsertSlots (te::PluginList& l, bool c) : track (l.getOwnerTrack()), list (l), compact (c)
+    InsertSlots::InsertSlots (te::PluginList& l, bool c, Part partToShow)
+        : track (l.getOwnerTrack()), list (l), compact (c), part (partToShow),
+          instrumentTrack (track != nullptr && TrackOps::getKind (*track) == TrackKind::instrument)
     {
-        addButton.setTooltip ("Add an insert effect (or instrument)");
-        addButton.onClick = [this] { PluginMenus::showInsertMenu (list, -1, &addButton); };
-        addAndMakeVisible (addButton);
+        if (part == Part::instrument)
+        {
+            addButton.setButtonText ("+ Instrument");
+            addButton.setTooltip ("Choose this track's instrument");
+            addButton.onClick = [this] { showInstrumentMenu (addButton); };
+        }
+        else
+        {
+            addButton.setButtonText ("+ Insert");
+            addButton.setTooltip ("Add an insert effect");
+            addButton.onClick = [this] { PluginMenus::showInsertMenu (list, -1, &addButton); };
+        }
+
+        addChildComponent (addButton);
 
         list.state.addListener (this);
         rebuild();
@@ -231,13 +263,33 @@ namespace cdaw
         list.state.removeListener (this);
     }
 
-    void InsertSlots::rebuild()
+    juce::Array<te::Plugin*> InsertSlots::allInserts() const
     {
-        rows.clear();
+        juce::Array<te::Plugin*> result;
 
         for (auto p : list.getPlugins())
             if (MixerOps::isInsertPlugin (*p))
+                result.add (p);
+
+        return result;
+    }
+
+    void InsertSlots::showInstrumentMenu (juce::Component& target)
+    {
+        PluginMenus::createInstrumentMenu (list).showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&target));
+    }
+
+    void InsertSlots::rebuild()
+    {
+        rows.clear();
+        auto* instrument = instrumentTrack ? MixerOps::getInstrument (list) : nullptr;
+
+        for (auto p : allInserts())
+            if (part == Part::instrument ? p == instrument : p != instrument)
                 addAndMakeVisible (rows.add (new Row (p, compact, *this)));
+
+        // The instrument slot is a single row: the instrument, or the button to choose one.
+        addButton.setVisible (part == Part::inserts || rows.isEmpty());
 
         dragging = nullptr;
         dropSlot = -1;
@@ -274,7 +326,7 @@ namespace cdaw
 
     int InsertSlots::getIdealHeight() const
     {
-        return (rows.size() + 1) * rowPitch;
+        return part == Part::instrument ? rowPitch : (rows.size() + 1) * rowPitch;
     }
 
     void InsertSlots::resized()
@@ -287,7 +339,8 @@ namespace cdaw
             r.removeFromTop (2);
         }
 
-        addButton.setBounds (r.removeFromTop (rowHeight));
+        if (addButton.isVisible())
+            addButton.setBounds (r.removeFromTop (rowHeight));
     }
 
     void InsertSlots::paint (juce::Graphics&) {}
@@ -302,7 +355,7 @@ namespace cdaw
         }
 
         // The gap nearest the pointer, between rows (not after an instrument's place at the top).
-        const int first = ! rows.isEmpty() && rows.getFirst()->plugin->isSynth() ? 1 : 0;
+        const int first = ! instrumentTrack && ! rows.isEmpty() && rows.getFirst()->plugin->isSynth() ? 1 : 0;
         const int slot = juce::jlimit (first, rows.size(), juce::roundToInt (y / (float) rowPitch));
         if (slot != dropSlot)
         {
@@ -314,16 +367,20 @@ namespace cdaw
     void InsertSlots::dropRow (Row& row)
     {
         const int slot = dropSlot;
+        const int index = rows.indexOf (&row);
         row.setAlpha (1.0f);
         dragging = nullptr;
         dropSlot = -1;
         setMouseCursor (juce::MouseCursor::NormalCursor);
         repaint();
 
-        if (slot >= 0)
+        if (slot >= 0 && slot != index && slot != index + 1)
         {
+            const auto inserts = allInserts();
+            const int gap = slot < rows.size() ? inserts.indexOf (rows[slot]->plugin.get()) : inserts.size();
+
             row.plugin->edit.getUndoManager().beginNewTransaction ("Move plugin");
-            MixerOps::moveInsert (list, *row.plugin, slot);     // the list's listener rebuilds the rows
+            MixerOps::moveInsert (list, *row.plugin, gap);      // the list's listener rebuilds the rows
         }
     }
 

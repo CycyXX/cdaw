@@ -10,7 +10,7 @@ namespace cdaw
     class SendSlots;
     class LevelMeter;
 
-    /** Left panel showing the selected track: routing, inserts, sends, fader. */
+    /** Left panel showing the selected track: routing, instrument, inserts, sends, fader. */
     class InspectorPanel : public juce::Component,
                            private juce::ChangeListener,
                            private juce::Timer
@@ -38,13 +38,13 @@ namespace cdaw
 
         juce::Label nameLabel;
         juce::TextButton inputButton, outputButton, drumMapButton;
-        std::unique_ptr<InsertSlots> inserts;
+        std::unique_ptr<InsertSlots> instrument, inserts;
         std::unique_ptr<SendSlots> sends;
         juce::Slider volume;
         PanKnob pan;
         std::unique_ptr<LevelMeter> meter;
         juce::Label volumeLabel;
-        juce::Rectangle<int> insertsHeaderArea, sendsHeaderArea, routingHeaderArea, faderHeaderArea;
+        juce::Rectangle<int> instrumentHeaderArea, insertsHeaderArea, sendsHeaderArea, routingHeaderArea, faderHeaderArea;
         bool updating = false;
         juce::var shownDrumMapSetting { "<unset>" };   // drum map lookups read files: only redo them when this changes
     };

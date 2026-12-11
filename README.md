@@ -54,6 +54,7 @@ Built in C++20 on [JUCE](https://juce.com) and [Tracktion Engine](https://github
 
 **Mixing**
 - VST3 instruments and effects, scanned out of process so a crashing plugin can't take CDAW down.
+- Instrument tracks have their own instrument slot, apart from the inserts: the arrow beside it swaps the instrument and leaves the effects in place.
 - Mixer with inserts (drag one by its name to reorder them), pre / post sends, FX returns, groups, master strip, level meters with dB scales and a spectrum analyser on the master.
 - An Inputs section in the mixer shows the level of every audio input and which tracks use it.
 - Sidechain for compressors.

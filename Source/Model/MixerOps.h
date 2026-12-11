@@ -32,6 +32,14 @@ namespace cdaw::MixerOps
         false when nothing moved. */
     bool moveInsert (te::PluginList&, te::Plugin&, int slot);
 
+    /** The instrument in an instrument track's plugin list: its first synth. A plugin that isn't
+        installed can't say whether it's a synth, so without one, a missing plugin at the head of
+        the list counts. Null when there's none. */
+    te::Plugin* getInstrument (te::PluginList&);
+
+    /** Replaces the list's instrument. The new one goes first, so every insert processes it. */
+    void setInstrument (te::PluginList&, te::Plugin::Ptr);
+
     /** Output routing: "Master", another track (bus) or a device output. */
     juce::String describeOutput (te::Track&);
     juce::PopupMenu createOutputMenu (te::Track&);
