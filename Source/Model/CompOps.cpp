@@ -1,6 +1,7 @@
 #include "CompOps.h"
 #include "TrackOps.h"
 #include <algorithm>
+#include <functional>
 #include <map>
 #include <set>
 
@@ -379,7 +380,11 @@ namespace cdaw::CompOps
             for (bool again = true; again;)
             {
                 again = false;
+
+                // In time order: a clip recorded over others sits last in the track's list.
                 auto clips = ct.getClips();
+                std::stable_sort (clips.begin(), clips.end(), [] (te::Clip* x, te::Clip* y)
+                                  { return x->getPosition().getStart() < y->getPosition().getStart(); });
 
                 for (int i = 0; i + 1 < clips.size() && ! again; ++i)
                 {
@@ -807,6 +812,137 @@ namespace cdaw::CompOps
         }
     }
 
+    namespace
+    {
+        /** Plays `range` from the first of `rows` (in that order) that has material for each part, as far
+            as the takes reach. What no take reaches is deleted where it still plays a take that `isDropped`. */
+        void fillFromTakes (te::ClipTrack& ct, te::TimeRange range, const std::vector<int>& rows,
+                            const std::vector<TakeInfo>& takes, const std::function<bool (int)>& isDropped)
+        {
+            std::vector<te::TimeRange> uncovered { range };
+
+            for (auto row : rows)
+            {
+                for (auto& take : takes)
+                {
+                    if (take.row != row)
+                        continue;
+
+                    std::vector<te::TimeRange> rest;
+
+                    for (auto& u : uncovered)
+                    {
+                        auto part = u.getIntersectionWith (take.range);
+
+                        if (part.getLength().inSeconds() < touchingSeconds)
+                        {
+                            rest.push_back (u);
+                            continue;
+                        }
+
+                        compRange (ct, part, row);
+
+                        if (u.getStart() < part.getStart())     rest.push_back (u.withEnd (part.getStart()));
+                        if (part.getEnd() < u.getEnd())         rest.push_back (u.withStart (part.getEnd()));
+                    }
+
+                    uncovered = rest;
+                }
+            }
+
+            for (auto& u : uncovered)
+            {
+                juce::ReferenceCountedArray<te::Clip> inRange;
+
+                for (auto c : ct.getClips())
+                    if (c->getEditTimeRange().overlaps (u))
+                        inRange.add (c);
+
+                for (auto c : inRange)
+                    if (isDropped (getActiveTake (*c)))
+                        te::deleteRegionOfClip (*c, u);
+            }
+        }
+    }
+
+    te::Clip::Ptr revealAfterTrim (te::Clip& clip, te::TimeRange before)
+    {
+        te::Clip::Ptr trimmed = &clip;
+        auto* ct = clip.getClipTrack();
+
+        if (ct == nullptr || ! hasTakes (clip) || ! canHoldTakes (clip))
+            return trimmed;
+
+        const auto after = clip.getEditTimeRange();
+        const auto eps = te::TimeDuration::fromSeconds (touchingSeconds);
+        const int active = getActiveTake (clip);
+        auto takes = getTakes (clip);      // in lane order
+
+        // Lanes to try, nearest first: below the one that played, then above it.
+        std::vector<int> rows;
+
+        for (auto t = takes.rbegin(); t != takes.rend(); ++t)
+            if (t->row < active)
+                rows.push_back (t->row);
+
+        for (auto& t : takes)
+            if (t.row > active)
+                rows.push_back (t.row);
+
+        auto hasMaterial = [&] (te::TimeRange freed)
+        {
+            for (auto& t : takes)
+                if (t.row != active && t.range.getIntersectionWith (freed).getLength() >= eps)
+                    return true;
+
+            return false;
+        };
+
+        std::vector<te::TimeRange> freedRanges;
+
+        if (before.getEnd() > after.getEnd() + eps)        freedRanges.push_back ({ after.getEnd(), before.getEnd() });
+        if (before.getStart() < after.getStart() - eps)    freedRanges.push_back ({ before.getStart(), after.getStart() });
+
+        for (auto freed : freedRanges)
+        {
+            if (! hasMaterial (freed))
+                continue;       // nothing to show: the gap stays
+
+            // Give the freed time a clip of its own, playing what the trimmed clip played.
+            const bool atEnd = freed.getStart() >= after.getEnd() - eps;
+            te::Clip::Ptr piece;
+
+            if (atEnd)
+            {
+                trimmed->setEnd (freed.getEnd(), true);
+                piece = ct->splitClip (*trimmed, after.getEnd());
+
+                if (piece == nullptr)
+                    trimmed->setEnd (after.getEnd(), true);
+            }
+            else
+            {
+                trimmed->setStart (freed.getStart(), true, false);
+                auto right = ct->splitClip (*trimmed, after.getStart());
+
+                if (right != nullptr)
+                {
+                    piece = trimmed;
+                    trimmed = right;
+                }
+                else
+                {
+                    trimmed->setStart (after.getStart(), true, false);
+                }
+            }
+
+            if (piece != nullptr)
+                fillFromTakes (*ct, freed, rows, takes, [active] (int row) { return row == active; });
+        }
+
+        return trimmed;
+    }
+
     bool discardRecording (te::Clip& clip, int firstRecordedRow)
     {
         auto* ct = clip.getClipTrack();
@@ -817,50 +953,16 @@ namespace cdaw::CompOps
         te::Clip::Ptr keep = &clip;
         const auto range = clip.getEditTimeRange();
         auto takes = getTakes (clip);
-        std::sort (takes.begin(), takes.end(), [] (const TakeInfo& a, const TakeInfo& b) { return a.row > b.row; });
 
         // The lanes below the recording, the nearest first, each as far as it has material.
-        std::vector<te::TimeRange> uncovered { range };
+        std::vector<int> rows;
 
-        for (auto& take : takes)
-        {
-            if (take.row >= firstRecordedRow)
-                continue;
-
-            std::vector<te::TimeRange> rest;
-
-            for (auto& u : uncovered)
-            {
-                auto part = u.getIntersectionWith (take.range);
-
-                if (part.getLength().inSeconds() < touchingSeconds)
-                {
-                    rest.push_back (u);
-                    continue;
-                }
-
-                compRange (*ct, part, take.row);
-
-                if (u.getStart() < part.getStart())     rest.push_back (u.withEnd (part.getStart()));
-                if (part.getEnd() < u.getEnd())         rest.push_back (u.withStart (part.getEnd()));
-            }
-
-            uncovered = rest;
-        }
+        for (auto t = takes.rbegin(); t != takes.rend(); ++t)
+            if (t->row < firstRecordedRow)
+                rows.push_back (t->row);
 
         // Where nothing was underneath, the recording goes.
-        for (auto& u : uncovered)
-        {
-            juce::ReferenceCountedArray<te::Clip> inRange;
-
-            for (auto c : ct->getClips())
-                if (c->getEditTimeRange().overlaps (u))
-                    inRange.add (c);
-
-            for (auto c : inRange)
-                if (getActiveTake (*c) >= firstRecordedRow)
-                    te::deleteRegionOfClip (*c, u);
-        }
+        fillFromTakes (*ct, range, rows, takes, [firstRecordedRow] (int row) { return row >= firstRecordedRow; });
 
         // The recording's takes go from the pieces that held them, unless a piece still plays one
         // (the user comped part of the recording elsewhere: then they stay available).

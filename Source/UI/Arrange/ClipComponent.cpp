@@ -765,7 +765,7 @@ namespace cdaw
         for (auto c : GroupEdit::getLinkedClips (*clip))
         {
             auto* ac = dynamic_cast<te::AudioClipBase*> (c);
-            linkedClips.push_back ({ c, ac != nullptr ? ac->getGainDB() : 0.0f, c->getPosition().getOffset() });
+            linkedClips.push_back ({ c, ac != nullptr ? ac->getGainDB() : 0.0f, c->getPosition().getOffset(), c->getEditTimeRange() });
         }
 
         const char* undoName = "Edit clip";
@@ -894,9 +894,23 @@ namespace cdaw
         }
         else if (dragging && (dragZone == Zone::trimStart || dragZone == Zone::trimEnd))
         {
+            auto& sm = viewState.selectionManager;
+
             for (auto& l : linkedClips)
+            {
                 if (auto ct = l.clip->getClipTrack())
                     ClipOps::clearRangeForClip (*ct, l.clip->getEditTimeRange(), { l.clip.get() });
+
+                // Cut short: where it had takes, the freed time plays the next take instead of going silent.
+                if (auto trimmed = CompOps::revealAfterTrim (*l.clip, l.startRange); trimmed != l.clip)
+                {
+                    if (sm.isSelected (l.clip.get()))
+                    {
+                        sm.deselect (l.clip.get());
+                        sm.addToSelection (trimmed.get());
+                    }
+                }
+            }
         }
 
         linkedClips.clear();

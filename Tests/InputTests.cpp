@@ -1,4 +1,5 @@
 #include "TestEngine.h"
+#include "ClipPaintHelpers.h"
 #include "Model/ClipOps.h"
 #include "Model/CompOps.h"
 #include "Model/EditViewState.h"
@@ -431,6 +432,32 @@ namespace cdaw::test
 
                     for (auto c : track->getClips())
                         expectEquals (CompOps::getNumTakes (*c), 2);
+
+                    // Every piece shows its waveform in full, painted at once and again once the files have loaded.
+                    {
+                        StubHost host (session.getViewState());
+                        session.getViewState().pixelsPerSecond = 200.0;
+                        std::vector<std::unique_ptr<ClipComponent>> comps;
+
+                        for (auto c : track->getClips())
+                        {
+                            auto comp = std::make_unique<ClipComponent> (host, c);
+                            comp->setBounds (0, 0, juce::jmax (20, (int) (c->getPosition().getLength().inSeconds() * 200.0)), 90);
+                            logMessage ("piece " + c->getName() + " " + juce::String (c->getPosition().getStart().inSeconds(), 2) + ".."
+                                        + juce::String (c->getPosition().getEnd().inSeconds(), 2) + " at once: "
+                                        + juce::String (countLitColumns (*comp)) + " of " + juce::String (comp->getWidth()));
+                            comps.push_back (std::move (comp));
+                        }
+
+                        juce::MessageManager::getInstance()->runDispatchLoopUntil (1500);
+
+                        for (auto& comp : comps)
+                        {
+                            auto lit = countLitColumns (*comp);
+                            expect (lit >= comp->getWidth() - 12, "Piece " + comp->getClip().getName() + " shows "
+                                                                    + juce::String (lit) + " of " + juce::String (comp->getWidth()) + " columns");
+                        }
+                    }
 
                     // What was just recorded is selected, ready to be deleted.
                     auto selected = ClipOps::getSelectedClips (session.getSelectionManager());

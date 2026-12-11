@@ -79,6 +79,13 @@ namespace cdaw
         /** Creates one new track per take under the clip's track, each with the whole take. */
         juce::Array<te::Clip*> unpackTakesToTracks (te::Clip&);
 
+        /** Call after the end(s) of a clip with takes were trimmed in, from the range `before` it had:
+            the time it no longer covers plays the next take that has material there, instead of going
+            silent (lanes below the one that played first, then those above). Where no take has material
+            it stays empty. Returns the clip that is now the trimmed piece: trimming the start leaves
+            the freed time in the original clip's place. */
+        te::Clip::Ptr revealAfterTrim (te::Clip& trimmed, te::TimeRange before);
+
         /** Forgets the take list (what's playing stays). Audio files are kept on disk. */
         void removeTakes (te::Clip&);
 
