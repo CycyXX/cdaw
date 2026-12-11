@@ -130,7 +130,27 @@ namespace cdaw
 
     void AudioDeviceMonitor::timerCallback()
     {
-        check (now(), juce::Process::isForegroundProcess());
+        const auto time = now();
+        reportDropouts (time);
+        check (time, juce::Process::isForegroundProcess());
+    }
+
+    void AudioDeviceMonitor::reportDropouts (double time)
+    {
+        // Only for the engine's own device manager; the tests' fake device has none.
+        if (watched == nullptr || time < nextDropoutReport)
+            return;
+
+        nextDropoutReport = time + 10.0;
+
+        auto* open = watched->getCurrentAudioDevice();
+        const int count = open != nullptr ? juce::jmax (0, open->getXRunCount()) : 0;     // -1: not counted
+
+        if (count > lastDropoutCount)
+            juce::Logger::writeToLog ("Audio device: " + juce::String (count - lastDropoutCount)
+                                      + " dropout(s) in the last 10 s (" + juce::String (count) + " since the device opened)");
+
+        lastDropoutCount = count;      // a newly opened device starts again from 0
     }
 
     void AudioDeviceMonitor::changeListenerCallback (juce::ChangeBroadcaster*)

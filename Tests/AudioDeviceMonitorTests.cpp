@@ -207,6 +207,58 @@ namespace cdaw::test
                 expect (! asio->hasAttribute ("audioDeviceInChans"));
             }
 
+            beginTest ("JACK: the audio interface is the default device");
+            {
+                const juce::String ur44 = "Steinberg UR44C [ALSA UCM error] 0";
+                const juce::String ryzen = "Ryzen HD Audio Controller Speaker";
+
+                // This machine's physical ports: the interface (6 out, 8 in) and the laptop's speaker and mics.
+                juce::StringArray playback, capture;
+
+                for (auto* p : { "playback_AUX0", "playback_AUX1", "playback_AUX2", "playback_AUX3", "playback_AUX4", "playback_AUX5" })
+                    playback.add (ur44 + ":" + p);
+
+                playback.add (ryzen + ":playback_FL");
+                playback.add (ryzen + ":playback_FR");
+
+                capture.add ("Ryzen HD Audio Controller Headset Mono Microphone:capture_FL");
+
+                for (int i = 0; i < 8; ++i)
+                    capture.add (ur44 + ":capture_AUX" + juce::String (i));
+
+                auto picked = AudioDeviceSetup::pickJackInterface (playback, capture);
+                expect (picked.has_value());
+
+                if (picked.has_value())
+                {
+                    expectEquals (picked->output, ur44);
+                    expectEquals (picked->input, ur44);     // it has capture ports, though the mic is listed first
+                }
+
+                // The client with the most playback ports wins, whatever the order; a tie goes to the first.
+                auto reversed = playback;
+                std::reverse (reversed.begin(), reversed.end());
+                expectEquals (AudioDeviceSetup::pickJackInterface (reversed, capture)->output, ur44);
+                expectEquals (AudioDeviceSetup::pickJackInterface ({ "B:out_1", "A:out_1" }, {})->output, juce::String ("B"));
+
+                // Nothing to record on the playback client: record from the client with the most capture ports.
+                auto split = AudioDeviceSetup::pickJackInterface ({ "Speaker:playback_FL", "Speaker:playback_FR" },
+                                                                  { "Mic:capture_FL", "Webcam:capture_FL", "Webcam:capture_FR" });
+                expect (split.has_value());
+
+                if (split.has_value())
+                {
+                    expectEquals (split->output, juce::String ("Speaker"));
+                    expectEquals (split->input, juce::String ("Webcam"));
+                }
+
+                // Playback only: no input. No playback ports: no device.
+                auto playOnly = AudioDeviceSetup::pickJackInterface ({ "Speaker:playback_FL" }, {});
+                expect (playOnly.has_value() && playOnly->input.isEmpty());
+                expect (! AudioDeviceSetup::pickJackInterface ({}, { "Mic:capture_FL" }).has_value());
+                expect (! AudioDeviceSetup::pickJackInterface ({}, {}).has_value());
+            }
+
             // Last: the settings count as showing for 2 s (real time) after they close.
             beginTest ("Nothing changes while the device settings are open");
             {

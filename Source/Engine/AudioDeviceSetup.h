@@ -11,8 +11,10 @@ namespace cdaw
         /** Reopens the device the user chose if the engine couldn't (it may have been busy at
             the time). On first run (or when no device could be opened) picks a stand-in at 48 kHz /
             128 samples: on Windows ASIO, preferring hardware drivers such as "Yamaha Steinberg USB
-            ASIO", then Windows Audio; on Linux PipeWire's ALSA device; on macOS CoreAudio's default.
-            A stand-in never replaces the chosen device. Returns a status line. */
+            ASIO", then Windows Audio; on Linux the audio interface through JACK (PipeWire's JACK layer: its
+            realtime thread, no extra buffering), else PipeWire's ALSA device; on macOS CoreAudio's default.
+            On Linux, once, a saved choice of a sound server's ALSA device moves to JACK too (a later choice of
+            ALSA in the audio settings is kept). A stand-in never replaces the chosen device. Returns a status line. */
         juce::String ensureDefaultDevice (te::Engine&, AppSettings&);
 
         /** Short description for the status bar, e.g. "ASIO: Yamaha Steinberg USB ASIO  48 kHz  128 smp". */
@@ -28,6 +30,22 @@ namespace cdaw
             left alone. Elsewhere it does nothing. */
         void limitSoundServerChannels (juce::XmlElement& setup);
 
+        /** The JACK clients that stand for the audio interface: the one to play to and the one to record from. */
+        struct JackInterface
+        {
+            juce::String output, input;     // JACK client names; input is empty if nothing can record
+        };
+
+        /** Picks the audio interface out of JACK's physical ports (names as "client:port"). Output: the client
+            with the most playback ports, the first on a tie. Input: that client if it has capture ports, else the
+            one with the most. None if there is nothing to play to. Pure, so it can be tested. */
+        std::optional<JackInterface> pickJackInterface (const juce::StringArray& playbackPorts, const juce::StringArray& capturePorts);
+
+        /** Linux: asks the JACK server (PipeWire's JACK layer, on current distributions) for its physical ports and
+            picks the audio interface. None if there is no libjack, no server, or no interface. Never starts a server.
+            Elsewhere it returns none. */
+        std::optional<JackInterface> findJackInterface();
+
         /** The open device as a DEVICESETUP element (type, output, input, rate, buffer), or null. */
         std::unique_ptr<juce::XmlElement> describeOpenDevice (juce::AudioDeviceManager&);
 
@@ -42,8 +60,8 @@ namespace cdaw
         bool openPreferred (juce::AudioDeviceManager&, const juce::XmlElement& preferred, juce::StringArray& failed);
 
         /** Opens another working device: on Windows hardware ASIO drivers first, then Windows Audio; on
-            Linux and macOS the system's own default route. Devices in `failed` (or that fail now)
-            aren't tried. */
+            Linux the audio interface through JACK, then the sound server's ALSA device; on macOS the
+            system's own default route. Devices in `failed` (or that fail now) aren't tried. */
         bool openStandIn (juce::AudioDeviceManager&, juce::StringArray& failed);
 
         /** While one exists, the device settings are on screen: nothing changes the device behind

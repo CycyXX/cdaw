@@ -2,9 +2,15 @@
 #include "../App/AppSettings.h"
 #include "Shared/LookAndFeel/Palette.h"
 
+#if JUCE_LINUX
+ #include <dlfcn.h>
+ #include <jack/jack.h>
+#endif
+
 namespace cdaw::AudioDeviceSetup
 {
     static constexpr const char* asioDefaultAppliedKey = "asioDefaultApplied";
+    static constexpr const char* jackDefaultAppliedKey = "jackDefaultApplied";
     static constexpr const char* preferredDeviceKey = "preferredAudioDevice";
 
    #if JUCE_WINDOWS
@@ -31,6 +37,15 @@ namespace cdaw::AudioDeviceSetup
         return error.containsIgnoreCase ("rate") || error.containsIgnoreCase ("buffer") || error.containsIgnoreCase ("size");
     }
 
+   #if JUCE_LINUX
+    /** Sound servers show up under these ALSA names; "hw:" and "plughw:" devices don't. */
+    static bool isSoundServerDevice (const juce::String& name)
+    {
+        return name.containsIgnoreCase ("PipeWire") || name.containsIgnoreCase ("PulseAudio")
+            || name.containsIgnoreCase ("Default ALSA");
+    }
+   #endif
+
     void limitSoundServerChannels (juce::XmlElement& setup)
     {
        #if JUCE_LINUX
@@ -40,21 +55,120 @@ namespace cdaw::AudioDeviceSetup
         if (setup.hasAttribute ("audioDeviceInChans") || setup.hasAttribute ("audioDeviceOutChans"))
             return;
 
-        // Sound servers show up under these names; "hw:" and "plughw:" devices don't.
-        auto isSoundServer = [] (const juce::String& name)
-        {
-            return name.containsIgnoreCase ("PipeWire") || name.containsIgnoreCase ("PulseAudio")
-                || name.containsIgnoreCase ("Default ALSA");
-        };
-
-        if (! isSoundServer (setup.getStringAttribute ("audioOutputDeviceName"))
-            && ! isSoundServer (setup.getStringAttribute ("audioInputDeviceName")))
+        if (! isSoundServerDevice (setup.getStringAttribute ("audioOutputDeviceName"))
+            && ! isSoundServerDevice (setup.getStringAttribute ("audioInputDeviceName")))
             return;
 
         setup.setAttribute ("audioDeviceInChans", "11111111");
         setup.setAttribute ("audioDeviceOutChans", "11111111");
        #else
         juce::ignoreUnused (setup);
+       #endif
+    }
+
+    /** The client with the most ports in a list of "client:port" names, the first on a tie; "" if none. */
+    static juce::String busiestClient (const juce::StringArray& ports)
+    {
+        juce::StringArray clients;
+        juce::Array<int> counts;
+
+        for (auto& port : ports)
+        {
+            auto client = port.upToFirstOccurrenceOf (":", false, false);
+
+            if (client.isEmpty())
+                continue;
+
+            if (auto i = clients.indexOf (client); i >= 0)
+            {
+                ++counts.getReference (i);
+            }
+            else
+            {
+                clients.add (client);
+                counts.add (1);
+            }
+        }
+
+        int best = -1;
+
+        for (int i = 0; i < clients.size(); ++i)
+            if (best < 0 || counts[i] > counts[best])
+                best = i;
+
+        return best >= 0 ? clients[best] : juce::String();
+    }
+
+    std::optional<JackInterface> pickJackInterface (const juce::StringArray& playbackPorts, const juce::StringArray& capturePorts)
+    {
+        JackInterface result;
+        result.output = busiestClient (playbackPorts);
+
+        if (result.output.isEmpty())
+            return std::nullopt;
+
+        const bool outputCanRecord = std::any_of (capturePorts.begin(), capturePorts.end(), [&] (const juce::String& port)
+                                                  { return port.startsWith (result.output + ":"); });
+
+        result.input = outputCanRecord ? result.output : busiestClient (capturePorts);
+        return result;
+    }
+
+    std::optional<JackInterface> findJackInterface()
+    {
+       #if JUCE_LINUX
+        // libjack is loaded the way JUCE loads it: CDAW doesn't need it to start. On a current distribution
+        // it is PipeWire's JACK layer.
+        void* lib = dlopen ("libjack.so.0", RTLD_LAZY);
+
+        if (lib == nullptr)
+            lib = dlopen ("libjack.so", RTLD_LAZY);
+
+        if (lib == nullptr)
+            return std::nullopt;
+
+        using OpenFn  = jack_client_t* (*) (const char*, jack_options_t, jack_status_t*, ...);
+        using PortsFn = const char** (*) (jack_client_t*, const char*, const char*, unsigned long);
+        using FreeFn  = void (*) (void*);
+        using CloseFn = int (*) (jack_client_t*);
+
+        auto openClient  = reinterpret_cast<OpenFn>  (dlsym (lib, "jack_client_open"));
+        auto getPorts    = reinterpret_cast<PortsFn> (dlsym (lib, "jack_get_ports"));
+        auto freePorts   = reinterpret_cast<FreeFn>  (dlsym (lib, "jack_free"));
+        auto closeClient = reinterpret_cast<CloseFn> (dlsym (lib, "jack_client_close"));
+
+        if (openClient == nullptr || getPorts == nullptr || freePorts == nullptr || closeClient == nullptr)
+            return std::nullopt;
+
+        jack_status_t status {};
+        auto* client = openClient ("CDAW scan", JackNoStartServer, &status);
+
+        if (client == nullptr)
+            return std::nullopt;
+
+        auto physicalPorts = [&] (unsigned long direction)
+        {
+            juce::StringArray names;
+
+            if (auto** ports = getPorts (client, nullptr, JACK_DEFAULT_AUDIO_TYPE, JackPortIsPhysical | direction))
+            {
+                for (int i = 0; ports[i] != nullptr; ++i)
+                    names.add (juce::CharPointer_UTF8 (ports[i]));
+
+                freePorts (ports);
+            }
+
+            return names;
+        };
+
+        // A port that takes audio in is somewhere to play to, and one that gives audio out is something to record.
+        const auto playback = physicalPorts (JackPortIsInput);
+        const auto capture = physicalPorts (JackPortIsOutput);
+        closeClient (client);
+
+        return pickJackInterface (playback, capture);
+       #else
+        return std::nullopt;
        #endif
     }
 
@@ -249,12 +363,20 @@ namespace cdaw::AudioDeviceSetup
     }
    #else
     /** Linux and macOS have no driver zoo to choose from: the system's own audio route is the stand-in.
-        On Linux that's the ALSA devices PipeWire (or PulseAudio) provides, "pipewire" first, then
-        "default", then whatever ALSA lists first; JACK is left for the user to pick in the audio
-        settings, because JUCE's JACK type lists JACK clients, not sound cards, so it has no
-        "default". On macOS it's CoreAudio's default device. */
+        On Linux that's the audio interface through JACK (PipeWire's JACK layer; JUCE's JACK type lists
+        clients, not sound cards, so findJackInterface() picks the right one), because it runs in the sound
+        server's realtime thread. Without JACK, the ALSA devices PipeWire (or PulseAudio) provides, "pipewire"
+        first, then "default", then whatever ALSA lists first: JUCE's ALSA device runs on one ordinary thread
+        with a single period of headroom, which drops out under a heavy plugin load. On macOS it's
+        CoreAudio's default device. */
     bool openStandIn (juce::AudioDeviceManager& adm, juce::StringArray& failed)
     {
+       #if JUCE_LINUX
+        if (auto jack = findJackInterface())
+            if (tryOpen (adm, "JACK", jack->output, failed, jack->input))
+                return true;
+       #endif
+
         for (const char* typeName : { "ALSA", "CoreAudio" })
         {
             for (auto* type : adm.getAvailableDeviceTypes())
@@ -351,6 +473,37 @@ namespace cdaw::AudioDeviceSetup
                 applyMonoInputLayoutWhenReady (engine, 0);
             }
         }
+
+       #if JUCE_LINUX
+        // Earlier versions chose the sound server's ALSA device, which drops out under a heavy plugin load
+        // (see openStandIn). Move that choice to JACK once; a later choice of ALSA in the audio settings
+        // stays. Not marked done while JACK is out of reach, so a start before PipeWire is up tries again.
+        if (! settings.getBool (jackDefaultAppliedKey, false))
+        {
+            if (auto jack = findJackInterface())
+            {
+                settings.setBool (jackDefaultAppliedKey, true);
+
+                if (preferred != nullptr && preferred->getStringAttribute ("deviceType") == "ALSA"
+                    && isSoundServerDevice (nameOf (*preferred)))
+                {
+                    const auto from = nameOf (*preferred);
+
+                    if (tryOpen (adm, "JACK", jack->output, failed, jack->input))
+                    {
+                        preferred = describeOpenDevice (adm);
+                        settings.setXml (preferredDeviceKey, preferred.get());
+                        applyMonoInputLayoutWhenReady (engine, 0);
+                        juce::Logger::writeToLog ("Audio device: moved from " + from + " to JACK: " + jack->output);
+                    }
+                    else if (adm.getCurrentAudioDevice() == nullptr && ! openPreferred (adm, *preferred, failed))
+                    {
+                        openStandIn (adm, failed);      // tryOpen closed the ALSA device that was running
+                    }
+                }
+            }
+        }
+       #endif
 
         auto status = describeCurrentDevice (engine);
 
