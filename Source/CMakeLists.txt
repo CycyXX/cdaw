@@ -63,7 +63,7 @@ cdaw_apply_compile_options(CDAW)
 # Function names in crash reports and the hang watchdog's stacks: on Linux they come from the
 # executable's own symbol table (dladdr), which is only complete if it's exported.
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-    set_target_properties(CDAW PROPERTIES ENABLE_EXPORTS ON)
+    set_target_properties(CDAW PROPERTIES ENABLE_EXPORTS ON CXX_VISIBILITY_PRESET default VISIBILITY_INLINES_HIDDEN OFF)
 endif()
 
 # Ship the drum maps next to the executable.

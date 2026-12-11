@@ -13,7 +13,7 @@ if(MSVC)
 endif()
 
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-    set_target_properties(CDAW_Tests PROPERTIES ENABLE_EXPORTS ON)
+    set_target_properties(CDAW_Tests PROPERTIES ENABLE_EXPORTS ON CXX_VISIBILITY_PRESET default VISIBILITY_INLINES_HIDDEN OFF)
 endif()
 
 add_test(NAME CDAW_Tests COMMAND CDAW_Tests)

@@ -3,6 +3,9 @@
 
 #if JUCE_WINDOWS
  #include <windows.h>
+#else
+ #include <csignal>
+ #include <cstring>
 #endif
 
 namespace cdaw::CrashHandler
@@ -10,7 +13,8 @@ namespace cdaw::CrashHandler
     static juce::File getLockFile()           { return AppSettings::getSettingsFolder().getChildFile ("session.lock"); }
     static juce::File getCrashedPluginsFile() { return AppSettings::getCrashFolder().getChildFile ("crashed_plugins.txt"); }
 
-    /** Name of the module (exe or DLL) that contains the faulting instruction. */
+    /** What went wrong: on Windows the module (exe or DLL) that contains the faulting instruction;
+        elsewhere the signal JUCE's crash handler was called for (it passes the signal number). */
     static juce::String describeFaultingModule (void* exceptionPointers)
     {
        #if JUCE_WINDOWS
@@ -28,6 +32,9 @@ namespace cdaw::CrashHandler
                        + ", offset 0x" + juce::String::toHexString ((juce::pointer_sized_int) ((char*) address - (char*) module)) + ")";
             }
         }
+       #else
+        if (const auto signal = (int) reinterpret_cast<juce::pointer_sized_int> (exceptionPointers); signal > 0)
+            return "signal " + juce::String (signal) + " (" + juce::String::fromUTF8 (::strsignal (signal)) + ")";
        #endif
         juce::ignoreUnused (exceptionPointers);
         return "unknown";
