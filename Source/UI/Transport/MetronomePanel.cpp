@@ -13,10 +13,27 @@ namespace cdaw
             return f;
         }
 
-        /** Writes a short click sample (generated, so no files need to ship). */
-        juce::File makeClick (const juce::String& name, bool woodblock, double freq, float level)
+        /** How much louder the first beat of a bar is than the others, at most: it should sound a bit
+            different (pitch, tone), not hit harder. */
+        constexpr float accentOverBeatDb = 1.0f;
+
+        void writeClickFile (const juce::File& file, const juce::AudioBuffer<float>& buffer, double rate)
         {
-            auto file = getClickFolder().getChildFile (name + ".wav");
+            file.deleteFile();      // an output stream on an existing file would append to it
+
+            juce::WavAudioFormat wav;
+            if (auto out = std::unique_ptr<juce::OutputStream> (file.createOutputStream()))
+                if (auto writer = std::unique_ptr<juce::AudioFormatWriter> (wav.createWriterFor (out.get(), rate, (unsigned int) buffer.getNumChannels(), 24, {}, 0)))
+                {
+                    out.release();
+                    writer->writeFromAudioSampleBuffer (buffer, 0, buffer.getNumSamples());
+                }
+        }
+
+        /** Writes a short click sample (generated, so no files need to ship). */
+        juce::File makeClick (const juce::File& folder, const juce::String& name, bool woodblock, double freq, float level)
+        {
+            auto file = folder.getChildFile (name + ".wav");
             if (file.existsAsFile())
                 return file;
 
@@ -46,15 +63,64 @@ namespace cdaw
                 buffer.setSample (0, i, level * env * s);
             }
 
-            juce::WavAudioFormat wav;
-            if (auto out = std::unique_ptr<juce::OutputStream> (file.createOutputStream()))
-                if (auto writer = std::unique_ptr<juce::AudioFormatWriter> (wav.createWriterFor (out.get(), rate, 1, 24, {}, 0)))
-                {
-                    out.release();
-                    writer->writeFromAudioSampleBuffer (buffer, 0, length);
-                }
-
+            writeClickFile (file, buffer, rate);
             return file;
+        }
+
+        struct Wav
+        {
+            juce::AudioBuffer<float> audio;
+            double rate = 48000.0;
+        };
+
+        Wav readWav (const char* data, int size)
+        {
+            Wav w;
+            juce::WavAudioFormat wav;
+            auto in = std::make_unique<juce::MemoryInputStream> (data, (size_t) size, false);
+
+            if (std::unique_ptr<juce::AudioFormatReader> reader (wav.createReaderFor (in.get(), false)); reader != nullptr)
+            {
+                in.release();       // the reader owns it now
+                w.rate = reader->sampleRate;
+                w.audio.setSize ((int) reader->numChannels, (int) reader->lengthInSamples);
+                reader->read (&w.audio, 0, (int) reader->lengthInSamples, 0, true, true);
+            }
+
+            return w;
+        }
+
+        /** The engine's own click pair, with the accent brought down to just above the beat (as it
+            comes, the accent is a lot louder). */
+        bool makeClassicClicks (const juce::File& folder, juce::File& accentFile, juce::File& beatFile)
+        {
+            accentFile = folder.getChildFile ("cdaw_classic_accent.wav");
+            beatFile = folder.getChildFile ("cdaw_classic_beat.wav");
+
+            if (accentFile.existsAsFile() && beatFile.existsAsFile())
+                return true;
+
+            auto accent = readWav (te::TracktionBinaryData::bigclick_wav, te::TracktionBinaryData::bigclick_wavSize);
+            auto beat = readWav (te::TracktionBinaryData::littleclick_wav, te::TracktionBinaryData::littleclick_wavSize);
+
+            if (accent.audio.getNumSamples() == 0 || beat.audio.getNumSamples() == 0)
+                return false;
+
+            auto accentPeak = accent.audio.getMagnitude (0, accent.audio.getNumSamples());
+            auto beatPeak = beat.audio.getMagnitude (0, beat.audio.getNumSamples());
+
+            if (accentPeak <= 0.0f || beatPeak <= 0.0f)
+                return false;
+
+            auto accentGain = beatPeak * juce::Decibels::decibelsToGain (accentOverBeatDb) / accentPeak;
+            auto top = beatPeak * juce::Decibels::decibelsToGain (accentOverBeatDb);
+            auto headroom = top > 0.95f ? 0.95f / top : 1.0f;
+
+            accent.audio.applyGain (accentGain * headroom);
+            beat.audio.applyGain (headroom);
+            writeClickFile (accentFile, accent.audio, accent.rate);
+            writeClickFile (beatFile, beat.audio, beat.rate);
+            return true;
         }
 
         void setClickFiles (te::Engine& engine, const juce::String& accent, const juce::String& beat)
@@ -75,22 +141,65 @@ namespace cdaw
     {
         auto accent = engine.getPropertyStorage().getProperty (te::SettingID::clickTrackSampleBig).toString();
 
-        if (accent.isEmpty())                       return "Classic";
-        if (accent.contains ("cdaw_beep"))          return "Beep";
-        if (accent.contains ("cdaw_woodblock"))     return "Woodblock";
+        if (accent.isEmpty() || accent.contains ("cdaw_classic"))   return "Classic";
+        if (accent.contains ("cdaw_beep"))                          return "Beep";
+        if (accent.contains ("cdaw_woodblock"))                     return "Woodblock";
         return "Custom";
+    }
+
+    bool MetronomePanel::createSoundFiles (const juce::File& folder, const juce::String& soundName,
+                                           juce::File& accent, juce::File& beat)
+    {
+        folder.createDirectory();
+
+        // Beat levels were picked by ear; the accents sit accentOverBeatDb above them, as a peak.
+        const auto accentGain = juce::Decibels::decibelsToGain (accentOverBeatDb);
+
+        if (soundName == "Classic")
+            return makeClassicClicks (folder, accent, beat);
+
+        if (soundName == "Beep")
+        {
+            accent = makeClick (folder, "cdaw_beep_accent_v2", false, 1760.0, 0.6f * accentGain);
+            beat = makeClick (folder, "cdaw_beep_beat_v2", false, 1175.0, 0.6f);
+            return true;
+        }
+
+        if (soundName == "Woodblock")
+        {
+            accent = makeClick (folder, "cdaw_woodblock_accent_v2", true, 1600.0, 0.7f * accentGain);
+            beat = makeClick (folder, "cdaw_woodblock_beat_v2", true, 1100.0, 0.7f);
+            return true;
+        }
+
+        return false;
     }
 
     void MetronomePanel::applySound (te::Engine& engine, const juce::String& soundName)
     {
-        if (soundName == "Classic")
-            setClickFiles (engine, {}, {});
-        else if (soundName == "Beep")
-            setClickFiles (engine, makeClick ("cdaw_beep_accent", false, 1760.0, 0.8f).getFullPathName(),
-                                   makeClick ("cdaw_beep_beat", false, 1175.0, 0.6f).getFullPathName());
-        else if (soundName == "Woodblock")
-            setClickFiles (engine, makeClick ("cdaw_woodblock_accent", true, 1600.0, 0.9f).getFullPathName(),
-                                   makeClick ("cdaw_woodblock_beat", true, 1100.0, 0.7f).getFullPathName());
+        juce::File accent, beat;
+
+        if (soundName == "Classic" || soundName == "Beep" || soundName == "Woodblock")
+        {
+            if (createSoundFiles (getClickFolder(), soundName, accent, beat))
+                setClickFiles (engine, accent.getFullPathName(), beat.getFullPathName());
+            else
+                setClickFiles (engine, {}, {});     // the engine's own, unbalanced pair
+        }
+    }
+
+    void MetronomePanel::upgradeStoredSound (te::Engine& engine)
+    {
+        // Sounds chosen with an older version point at the old files (some with a much louder accent).
+        auto name = getCurrentSoundName (engine);
+        juce::File accent, beat;
+
+        if (name == "Custom" || ! createSoundFiles (getClickFolder(), name, accent, beat))
+            return;
+
+        auto& storage = engine.getPropertyStorage();
+        storage.setProperty (te::SettingID::clickTrackSampleBig, accent.getFullPathName());
+        storage.setProperty (te::SettingID::clickTrackSampleSmall, beat.getFullPathName());
     }
 
     MetronomePanel::MetronomePanel (te::Edit& e) : edit (e)

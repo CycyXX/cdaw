@@ -25,6 +25,7 @@
 #include "../UI/Common/ProjectLoadWindow.h"
 #include "../UI/Common/StatusBar.h"
 #include "Shared/LookAndFeel/Palette.h"
+#include "../UI/Transport/MetronomePanel.h"
 #include "../UI/Transport/TransportBar.h"
 
 namespace cdaw
@@ -65,6 +66,7 @@ namespace cdaw
             ctx.commandManager.getKeyMappings()->restoreFromXml (*keys);
 
         ctx.commandManager.getKeyMappings()->addChangeListener (this);
+        MetronomePanel::upgradeStoredSound (ctx.engine());
         setWantsKeyboardFocus (true);
         lowerZoneHeight = ctx.settings.getInt (SettingKeys::lowerZoneHeight, 460);
 
@@ -783,28 +785,33 @@ namespace cdaw
                 if (! source.existsAsFile())
                     return;
 
-                auto options = juce::MessageBoxOptions::makeOptionsYesNoCancel (
-                    juce::MessageBoxIconType::QuestionIcon, "Import Cubase Project",
+                auto* aw = new juce::AlertWindow (
+                    "Import Cubase Project",
                     "Cubase's own effects only run inside Cubase. CDAW replaces them with its own where they sound the same "
                     "(Frequency by the EQ, Compressor by C-Comp).\n\n"
                     "Should it also use CDAW effects that only sound similar (limiters, tube and vintage compressors, "
                     "the de-esser...)? The import report lists them, so you can listen.",
-                    "Also similar ones", "Only the same sound", "Cancel", this);
+                    juce::MessageBoxIconType::QuestionIcon, this);
+                aw->addTextEditor ("name", source.getFileNameWithoutExtension(), "Name of the new CDAW project:");
+                aw->addButton ("Also similar ones", 1);
+                aw->addButton ("Only the same sound", 2);
+                aw->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
 
-                juce::AlertWindow::showAsync (options, [this, source] (int result)
+                aw->enterModalState (true, juce::ModalCallbackFunction::create ([this, aw, source] (int result)
                 {
                     if (result != 0)
-                        importCubaseProject (source, result == 1);
-                });
+                        importCubaseProject (source, result == 1, aw->getTextEditorContents ("name"));
+                }), true);
             });
         });
     }
 
-    void MainComponent::importCubaseProject (const juce::File& source, bool matchSimilarPlugins)
+    void MainComponent::importCubaseProject (const juce::File& source, bool matchSimilarPlugins, const juce::String& projectName)
     {
         auto& ctx = AppContext::get();
         ctx.settings.getProjectsFolder().createDirectory();
-        auto file = ProjectSession::createProjectFolder (ctx.settings.getProjectsFolder(), source.getFileNameWithoutExtension());
+        auto file = ProjectSession::createProjectFolder (ctx.settings.getProjectsFolder(),
+                                                         projectName.trim().isNotEmpty() ? projectName : source.getFileNameWithoutExtension());
         openProject (file);
 
         auto* sess = getSession();

@@ -188,6 +188,8 @@ namespace cdaw
         }
 
         viewState.selectionManager.addChangeListener (this);
+        lastSelected = track != nullptr && viewState.selectionManager.isSelected (track.get());
+        updateSelectedLook();
         refreshState();
         startTimerHz (10);
     }
@@ -254,6 +256,13 @@ namespace cdaw
         }
     }
 
+    void ChannelStrip::updateSelectedLook()
+    {
+        // The selected strip stands out: an outline (see paint) and an accent-coloured name.
+        nameLabel.setColour (juce::Label::textColourId, lastSelected ? Palette::accent : Palette::text);
+        repaint();
+    }
+
     void ChannelStrip::paint (juce::Graphics& g)
     {
         const bool selected = track != nullptr && viewState.selectionManager.isSelected (track.get());
@@ -274,6 +283,12 @@ namespace cdaw
         }
 
         drawFaderScale (g);
+
+        if (selected)
+        {
+            g.setColour (Palette::accent);
+            g.drawRect (getLocalBounds(), 2);
+        }
     }
 
     void ChannelStrip::drawFaderScale (juce::Graphics& g)
@@ -475,12 +490,49 @@ namespace cdaw
         syncSpectrum();
 
         viewState.edit.state.addListener (this);
+        viewState.selectionManager.addChangeListener (this);
         rebuild();
     }
 
     MixerView::~MixerView()
     {
+        viewState.selectionManager.removeChangeListener (this);
         viewState.edit.state.removeListener (this);
+    }
+
+    void MixerView::revealSelectedStrip()
+    {
+        if (! isShowing())
+        {
+            revealPending = true;
+            return;
+        }
+
+        revealPending = false;
+
+        for (auto obj : viewState.selectionManager.getSelectedObjects())
+        {
+            auto* track = dynamic_cast<te::Track*> (obj);
+
+            if (track == nullptr)
+                continue;
+
+            for (auto* strip : strips)
+            {
+                if (strip->getTrack() != track)
+                    continue;
+
+                auto view = viewport.getViewArea();
+                auto x = strip->getX();
+
+                if (x < view.getX())
+                    viewport.setViewPosition (x, viewport.getViewPositionY());
+                else if (x + strip->getWidth() > view.getRight())
+                    viewport.setViewPosition (x + strip->getWidth() - view.getWidth(), viewport.getViewPositionY());
+
+                return;
+            }
+        }
     }
 
     void MixerView::rebuild()
@@ -500,6 +552,7 @@ namespace cdaw
         }
 
         resized();
+        revealSelectedStrip();     // e.g. a track that was just added and selected
     }
 
     void MixerView::paint (juce::Graphics& g)

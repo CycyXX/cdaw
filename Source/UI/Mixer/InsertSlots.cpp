@@ -1,6 +1,7 @@
 #include "InsertSlots.h"
 #include "Shared/LookAndFeel/Palette.h"
 #include "../Plugins/PluginMenus.h"
+#include "../Common/WheelSafeSlider.h"
 #include "../../Model/MixerOps.h"
 #include "../../Model/TrackOps.h"
 
@@ -463,7 +464,7 @@ namespace cdaw
         te::Plugin::Ptr keepAlive { send };
         bool compact;
         juce::Label name;
-        juce::Slider level;
+        WheelSafeSlider level;
         juce::TextButton prePost, remove;
     };
 

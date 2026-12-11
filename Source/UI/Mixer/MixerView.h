@@ -37,6 +37,9 @@ namespace cdaw
 
         static constexpr int width = 104;
 
+        /** The track this strip controls; null for the master. */
+        te::Track* getTrack() const             { return track.get(); }
+
         /** Right-click on a strip: shows the full track menu (set by the owner). */
         std::function<void (te::Track&)> onTrackMenu;
 
@@ -71,8 +74,9 @@ namespace cdaw
         {
             // Selection: repaint only when this strip's selected state flips.
             auto selected = track != nullptr && viewState.selectionManager.isSelected (track.get());
-            if (selected != lastSelected) { lastSelected = selected; repaint(); }
+            if (selected != lastSelected) { lastSelected = selected; updateSelectedLook(); }
         }
+        void updateSelectedLook();
         bool lastSelected = false;
         juce::String kindText;
         te::VolumeAndPanPlugin* getVolumePlugin() const;
@@ -84,7 +88,7 @@ namespace cdaw
         juce::Viewport insertsView, sendsView;
         int instrumentRows = 0, insertRows = 2, sendRows = 2;
         std::unique_ptr<LevelMeter> meter;
-        juce::Slider fader;
+        WheelSafeSlider fader;
         PanKnob pan;
         juce::Label dbLabel, nameLabel;
         PeakReadout peakLabel;
@@ -96,6 +100,7 @@ namespace cdaw
     /** All channel strips side by side, master on the right. */
     class MixerView : public juce::Component,
                       private juce::ValueTree::Listener,
+                      private juce::ChangeListener,
                       private FlaggedAsyncUpdater
     {
     public:
@@ -106,9 +111,14 @@ namespace cdaw
 
         void paint (juce::Graphics&) override;
         void resized() override;
+        void visibilityChanged() override       { if (revealPending && isShowing()) revealSelectedStrip(); }
 
     private:
         void rebuild();
+        void changeListenerCallback (juce::ChangeBroadcaster*) override     { revealSelectedStrip(); }
+
+        /** Scrolls the strip of the selected track into view (when the mixer isn't showing, once it is). */
+        void revealSelectedStrip();
         void layoutStrips();
         void handleAsyncUpdate() override               { if (compareAndReset (needsRebuild)) rebuild(); }
         void valueTreeChildAdded (juce::ValueTree&, juce::ValueTree& c) override         { if (te::TrackList::isTrack (c)) markAndUpdate (needsRebuild); }
@@ -135,6 +145,7 @@ namespace cdaw
         std::unique_ptr<SpectrumView> spectrum;
         std::unique_ptr<InputsPanel> inputs;
         bool needsRebuild = false;
+        bool revealPending = false;
 
         bool isSpectrumShown() const;
         void syncSpectrum();

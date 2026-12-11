@@ -40,7 +40,7 @@ namespace cdaw
         juce::TextButton inputButton, outputButton, drumMapButton;
         std::unique_ptr<InsertSlots> instrument, inserts;
         std::unique_ptr<SendSlots> sends;
-        juce::Slider volume;
+        WheelSafeSlider volume;
         PanKnob pan;
         std::unique_ptr<LevelMeter> meter;
         juce::Label volumeLabel;

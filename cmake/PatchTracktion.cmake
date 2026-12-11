@@ -165,6 +165,21 @@ function(cdaw_patch_tracktion te_dir)
         endif()
     endforeach()
 
+    # --- The track's old clips while recording over them --------------------------------------------------
+    # The muting node only listens to the inputs that were armed when the graph was built, but arming
+    # rebuilds the graph only when monitoring changes with it. With monitoring Off or On the node never
+    # listened, and the old take kept playing under the new recording. Listen to every input of the track:
+    # shouldTrackContentsBeMuted() itself says, block by block, whether one is really recording.
+    set(file "${playback}/graph/tracktion_TrackMutingNode.cpp")
+    file(READ "${file}" text)
+
+    if(NOT text MATCHES "CDAW")
+        cdaw_patch(text "if (in->isRecordingActive (t.itemID) && in->getTargets().contains (at->itemID))"
+                        "if (in->getTargets().contains (at->itemID)) // CDAW")
+        file(WRITE "${file}" "${text}")
+        message(STATUS "Patched Tracktion: old clips mute while recording")
+    endif()
+
     set(file "${te_dir}/modules/tracktion_engine/model/edit/tracktion_EditUtilities.cpp")
     file(READ "${file}" text)
 

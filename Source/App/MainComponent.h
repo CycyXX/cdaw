@@ -49,7 +49,8 @@ namespace cdaw
         void openProjectDialog();
         /** Imports a Cubase project (.cpr) as a new CDAW project and opens it, with progress.
             `matchSimilarPlugins`: see CubaseProject::ImportOptions. */
-        void importCubaseProject (const juce::File& source, bool matchSimilarPlugins);
+        /** projectName empty = named after the .cpr file. */
+        void importCubaseProject (const juce::File& source, bool matchSimilarPlugins, const juce::String& projectName = {});
 
         // ApplicationCommandTarget
         juce::ApplicationCommandTarget* getNextCommandTarget() override  { return nullptr; }

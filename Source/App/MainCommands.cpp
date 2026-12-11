@@ -23,6 +23,18 @@
 
 namespace cdaw
 {
+    namespace
+    {
+        /** JUCE's X11 code reports the numpad keys as the plain characters ('*', '/', '0'...), so on
+            Linux the KeyPress::numberPad* codes never match what's pressed. Bind the characters too. */
+        void addLinuxNumpadKey ([[maybe_unused]] juce::ApplicationCommandInfo& info, [[maybe_unused]] int character)
+        {
+           #if JUCE_LINUX
+            info.addDefaultKeypress (character, 0);
+           #endif
+        }
+    }
+
     void MainComponent::getAllCommands (juce::Array<juce::CommandID>& c)
     {
         const juce::CommandID ids[] = {
@@ -168,10 +180,11 @@ namespace cdaw
 
             // Transport
             case CommandIDs::playStop:            set ("Play / Stop", "Start or stop playback", CommandCategories::transport, hasSession); info.addDefaultKeypress (KP::spaceKey, 0); break;
-            case CommandIDs::stop:                set ("Stop", "Stop (press again to return to start)", CommandCategories::transport, hasSession); info.addDefaultKeypress (KP::numberPad0, 0); break;
+            case CommandIDs::stop:                set ("Stop", "Stop (press again to return to start)", CommandCategories::transport, hasSession); info.addDefaultKeypress (KP::numberPad0, 0); addLinuxNumpadKey (info, '0'); break;
             case CommandIDs::record:
                 set ("Record", "Start / stop recording on armed tracks", CommandCategories::transport, hasSession);
                 info.addDefaultKeypress (KP::numberPadMultiply, 0);
+                addLinuxNumpadKey (info, '*');
                 info.addDefaultKeypress ('r', ctrl);
                 break;
             case CommandIDs::abortRecording:      set ("Abort Recording", "Stop recording and discard what was recorded", CommandCategories::transport, hasSession && s->getTransport().isRecording()); info.addDefaultKeypress ('r', ctrl | shift); break;
@@ -181,6 +194,7 @@ namespace cdaw
                 set ("Loop", "Toggle loop (cycle) playback", CommandCategories::transport, hasSession);
                 info.setTicked (hasSession && s->getTransport().looping.get());
                 info.addDefaultKeypress (KP::numberPadDivide, 0);
+                addLinuxNumpadKey (info, '/');
                 info.addDefaultKeypress ('l', 0);
                 break;
             case CommandIDs::togglePunch:

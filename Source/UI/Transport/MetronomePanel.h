@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../../PCH.h"
+#include "../Common/WheelSafeSlider.h"
 
 namespace cdaw
 {
@@ -21,12 +22,21 @@ namespace cdaw
         static void applySound (te::Engine&, const juce::String& soundName);
         static juce::String getCurrentSoundName (te::Engine&);
 
+        /** Writes (once) the two click samples of a built-in sound into `folder`: the first beat of a
+            bar, and the others. The first beat is only about 1 dB louder, so it differs in sound
+            rather than in loudness. False for "Custom" or an unknown name. */
+        static bool createSoundFiles (const juce::File& folder, const juce::String& soundName,
+                                      juce::File& accent, juce::File& beat);
+
+        /** At startup: moves a built-in sound chosen with an older version to the current files. */
+        static void upgradeStoredSound (te::Engine&);
+
     private:
         void pickCustomFile (bool accent);
         void refresh();
 
         te::Edit& edit;
-        juce::Slider volume;
+        WheelSafeSlider volume;
         juce::ComboBox sound, output;
         juce::ToggleButton accent { "Accent the first beat of each bar" },
                            recordOnly { "Only while recording" };
