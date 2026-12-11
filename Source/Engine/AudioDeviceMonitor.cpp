@@ -26,12 +26,13 @@ namespace cdaw
 
             bool isRunning() override
             {
-                // Tracktion's stream time moves on with every audio callback.
+                // Tracktion's stream time moves on with every audio callback. Not isPlaying(): JUCE's ALSA device
+                // answers false for good after any error, even a dropout it recovered from.
                 auto* d = adm().getCurrentAudioDevice();
                 const auto t = engine.getDeviceManager().getCurrentStreamTime();
                 const bool advancing = t != lastStreamTime;
                 lastStreamTime = t;
-                return d != nullptr && d->isOpen() && d->isPlaying() && advancing;
+                return d != nullptr && d->isOpen() && advancing;
             }
 
             bool isOnPreferred() override
