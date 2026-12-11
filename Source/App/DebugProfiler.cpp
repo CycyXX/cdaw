@@ -13,9 +13,11 @@
  #include <cerrno>
  #include <csignal>
  #include <cstdlib>
+ #include <cstring>
  #include <cxxabi.h>
  #include <dirent.h>
  #include <dlfcn.h>
+ #include <elf.h>
  #include <execinfo.h>
  #include <map>
  #include <mutex>
@@ -291,8 +293,9 @@ namespace cdaw::DebugProfiler
     // Linux: there is no way to suspend another thread and read its registers, so the thread is asked to
     // take its own stack: a realtime signal sent to it with tgkill runs a handler on that thread, which
     // records backtrace() into a buffer prepared in advance (nothing may allocate in a signal handler).
-    // Function names come from the symbol tables dladdr reads: CDAW and CDAW_Tests export theirs
-    // (ENABLE_EXPORTS), so frames in the program read like those in a Windows stack.
+    // Function names come from dladdr where a module exports them, and otherwise from the module's own
+    // ELF symbol table (read below), so frames in the program read like those in a Windows stack without
+    // exporting CDAW's symbols: that would let plugins loaded into the process bind to them.
     namespace
     {
         constexpr int maxFrames = 48;
@@ -384,6 +387,103 @@ namespace cdaw::DebugProfiler
             return true;
         }
 
+        /** The functions of one module, from its ELF symbol table (the static one, which the linker keeps
+            unless the file is stripped). dladdr only knows what a module exports. */
+        class SymbolTable
+        {
+        public:
+            explicit SymbolTable (const juce::File& file)
+            {
+               #if JUCE_64BIT
+                mapped = std::make_unique<juce::MemoryMappedFile> (file, juce::MemoryMappedFile::readOnly);
+
+                if (mapped->getData() == nullptr || mapped->getSize() < sizeof (Elf64_Ehdr))
+                    return;
+
+                auto* base = static_cast<const char*> (mapped->getData());
+                auto* header = reinterpret_cast<const Elf64_Ehdr*> (base);
+
+                if (std::memcmp (header->e_ident, ELFMAG, SELFMAG) != 0 || header->e_ident[EI_CLASS] != ELFCLASS64
+                     || header->e_shoff == 0 || header->e_shoff + (size_t) header->e_shnum * sizeof (Elf64_Shdr) > mapped->getSize())
+                    return;
+
+                isSharedObject = header->e_type == ET_DYN;
+                auto* sections = reinterpret_cast<const Elf64_Shdr*> (base + header->e_shoff);
+
+                for (int i = 0; i < header->e_shnum; ++i)
+                {
+                    if (sections[i].sh_type != SHT_SYMTAB || sections[i].sh_link >= header->e_shnum)
+                        continue;
+
+                    auto& strings = sections[sections[i].sh_link];
+                    if (sections[i].sh_offset + sections[i].sh_size > mapped->getSize() || strings.sh_offset + strings.sh_size > mapped->getSize())
+                        return;
+
+                    stringTable = base + strings.sh_offset;
+                    stringTableSize = strings.sh_size;
+                    auto* symbols = reinterpret_cast<const Elf64_Sym*> (base + sections[i].sh_offset);
+
+                    for (size_t n = 0; n < sections[i].sh_size / sizeof (Elf64_Sym); ++n)
+                        if (ELF64_ST_TYPE (symbols[n].st_info) == STT_FUNC && symbols[n].st_shndx != SHN_UNDEF
+                             && symbols[n].st_size > 0 && symbols[n].st_name < stringTableSize)
+                            functions.push_back ({ symbols[n].st_value, symbols[n].st_size, symbols[n].st_name });
+
+                    std::sort (functions.begin(), functions.end(), [] (auto& a, auto& b) { return a.address < b.address; });
+                    return;
+                }
+               #else
+                juce::ignoreUnused (file);
+               #endif
+            }
+
+            /** The (mangled) name of the function that holds `address` in this module, or null. */
+            const char* find (const void* pc, const void* moduleBase) const
+            {
+                const auto target = (juce::uint64) reinterpret_cast<juce::pointer_sized_int> (pc)
+                                    - (isSharedObject ? (juce::uint64) reinterpret_cast<juce::pointer_sized_int> (moduleBase) : 0);
+
+                auto it = std::upper_bound (functions.begin(), functions.end(), target,
+                                            [] (juce::uint64 v, const Function& f) { return v < f.address; });
+
+                if (it == functions.begin())
+                    return nullptr;
+
+                --it;
+                return target < it->address + it->size ? stringTable + it->name : nullptr;
+            }
+
+        private:
+            struct Function { juce::uint64 address, size; juce::uint32 name; };
+
+            std::unique_ptr<juce::MemoryMappedFile> mapped;
+            std::vector<Function> functions;
+            const char* stringTable = nullptr;
+            size_t stringTableSize = 0;
+            bool isSharedObject = true;
+        };
+
+        /** The symbol name for an address in the module `info` says it's in, from that module's symbol
+            table. Reads each module's table once, the first time it's asked. Not for signal handlers. */
+        const char* lookUpInSymbolTable (const void* pc, const Dl_info& info)
+        {
+            static std::mutex lock;
+            static std::map<const void*, std::unique_ptr<SymbolTable>> tables;
+            static const void* const programBase = [] { Dl_info self {}; ::dladdr (reinterpret_cast<void*> (&lookUpInSymbolTable), &self); return self.dli_fbase; }();
+
+            std::lock_guard<std::mutex> guard (lock);
+            auto& table = tables[info.dli_fbase];
+
+            if (table == nullptr)
+            {
+                // The main program's dli_fname is how it was started (possibly a relative path): use the real one.
+                const auto file = info.dli_fbase == programBase ? juce::File ("/proc/self/exe")
+                                                                : juce::File (juce::String::fromUTF8 (info.dli_fname != nullptr ? info.dli_fname : ""));
+                table = std::make_unique<SymbolTable> (file);
+            }
+
+            return table->find (pc, info.dli_fbase);
+        }
+
         /** "module!function" (or just the function). A return address points after its call, which can be
             the next function's first byte if the call never returns: look up the call instead. */
         juce::String describe (void* pc, bool withModule, bool isReturnAddress)
@@ -395,14 +495,15 @@ namespace cdaw::DebugProfiler
                 return juce::String::toHexString ((juce::int64) pc);
 
             juce::String name;
+            const char* mangled = info.dli_sname != nullptr ? info.dli_sname : lookUpInSymbolTable (lookup, info);
 
-            if (info.dli_sname != nullptr)
+            if (mangled != nullptr)
             {
                 int status = 0;
-                std::unique_ptr<char, decltype (&std::free)> demangled (abi::__cxa_demangle (info.dli_sname, nullptr, nullptr, &status),
+                std::unique_ptr<char, decltype (&std::free)> demangled (abi::__cxa_demangle (mangled, nullptr, nullptr, &status),
                                                                         &std::free);
                 name = status == 0 && demangled != nullptr ? juce::String::fromUTF8 (demangled.get())
-                                                           : juce::String::fromUTF8 (info.dli_sname);
+                                                           : juce::String::fromUTF8 (mangled);
             }
             else
             {

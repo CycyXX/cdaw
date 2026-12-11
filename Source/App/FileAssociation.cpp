@@ -150,14 +150,15 @@ namespace cdaw::FileAssociation
                 return;
         }
 
-        const juce::String mimeXml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+        const juce::String mimeXml = juce::String ("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
                                      "<mime-info xmlns=\"http://www.freedesktop.org/standards/shared-mime-info\">\n"
                                      "  <mime-type type=\"application/x-cdaw-project\">\n"
                                      "    <comment>CDAW Project</comment>\n"
-                                     "    <glob pattern=\"*" + ProjectSession::projectFileSuffix + "\"/>\n"
-                                     "    <icon name=\"cdaw\"/>\n"
-                                     "  </mime-type>\n"
-                                     "</mime-info>\n";
+                                     "    <glob pattern=\"*") + ProjectSession::projectFileSuffix
+                                     + "\"/>\n"
+                                       "    <icon name=\"cdaw\"/>\n"
+                                       "  </mime-type>\n"
+                                       "</mime-info>\n";
 
         bool desktopChanged = false, mimeChanged = false, iconChanged = false;
 
