@@ -306,6 +306,10 @@ namespace cdaw::test
                 for (auto& c : bufferSizeChoices ({}, 0, false))
                     expect (! c.current && ! c.available);
 
+                expectEquals (AudioDeviceSetup::latencyText (288, 48000.0), juce::String ("6.0 ms (288 samples)"));
+                expectEquals (AudioDeviceSetup::latencyText (0, 48000.0), juce::String ("not reported"));
+                expectEquals (AudioDeviceSetup::latencyText (128, 0.0), juce::String ("128 samples"));
+
                 expectEquals (AudioDeviceSetup::pipewireQuantum (256, 48000.0), juce::String ("256/48000"));
                 expectEquals (AudioDeviceSetup::pipewireQuantum (64, 0.0), juce::String ("64/48000"));     // unknown rate: 48 kHz
                 expectEquals (AudioDeviceSetup::pipewireQuantum (128, 44100.4), juce::String ("128/44100"));

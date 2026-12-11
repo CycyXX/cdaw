@@ -115,6 +115,17 @@ namespace cdaw::AudioDeviceSetup
         return result;
     }
 
+    juce::String latencyText (int samples, double sampleRate)
+    {
+        if (samples <= 0)
+            return "not reported";
+
+        if (sampleRate <= 0.0)
+            return juce::String (samples) + " samples";
+
+        return juce::String (samples * 1000.0 / sampleRate, 1) + " ms (" + juce::String (samples) + " samples)";
+    }
+
     juce::String pipewireQuantum (int samples, double sampleRate)
     {
         return juce::String (samples) + "/" + juce::String (juce::roundToInt (sampleRate > 0.0 ? sampleRate : 48000.0));

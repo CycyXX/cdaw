@@ -1268,6 +1268,19 @@ namespace cdaw
 
             m.addSubMenu ("Buffer Size", sizes, ! choices.empty());
             add ({ CommandIDs::reconnectAudioDevice });
+
+            // What the driver reports for the open device (PipeWire: the latency of the ports). Not a measurement:
+            // converters and cables aren't in it unless the driver counts them.
+            if (auto* device = adm.getCurrentAudioDevice())
+            {
+                const int in = device->getInputLatencyInSamples(), out = device->getOutputLatencyInSamples();
+
+                m.addSeparator();
+                m.addSectionHeader ("Latency reported by the device");
+                m.addItem ("Input:  " + AudioDeviceSetup::latencyText (in, rate), false, false, std::function<void()>());
+                m.addItem ("Output:  " + AudioDeviceSetup::latencyText (out, rate), false, false, std::function<void()>());
+                m.addItem ("Round trip:  " + AudioDeviceSetup::latencyText (in > 0 && out > 0 ? in + out : 0, rate), false, false, std::function<void()>());
+            }
         }
         else if (index == 6)
         {

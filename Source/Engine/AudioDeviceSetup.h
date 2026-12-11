@@ -62,6 +62,9 @@ namespace cdaw
         /** The menu's entries for the open device (empty when none is open). */
         std::vector<BufferSizeChoice> getBufferSizeChoices (juce::AudioDeviceManager&);
 
+        /** A latency for the menu: "6.0 ms (288 samples)", "not reported" for 0 (a driver that can't tell). Pure. */
+        juce::String latencyText (int samples, double sampleRate);
+
         /** PIPEWIRE_QUANTUM's form of a cycle: "256/48000". Pure. */
         juce::String pipewireQuantum (int samples, double sampleRate);
 
