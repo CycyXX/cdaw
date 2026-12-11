@@ -80,6 +80,10 @@ git(-C "${TE_PATH}" checkout --quiet "${TE_COMMIT}")
 # Tracktion's .gitmodules points JUCE at an SSH URL; use HTTPS instead.
 git(-C "${TE_PATH}" submodule init)
 git(-C "${TE_PATH}" config submodule.modules/juce.url https://github.com/juce-framework/JUCE.git)
+# Undo cmake/PatchJUCE.cmake, which would block the update. The next configure applies it again.
+if(EXISTS "${te_full}/modules/juce/.git")
+    git(-C "${TE_PATH}/modules/juce" checkout --quiet -- modules/juce_gui_basics/native)
+endif()
 git(-C "${TE_PATH}" submodule update --depth 1)
 
 git(add .gitmodules "${TE_PATH}")

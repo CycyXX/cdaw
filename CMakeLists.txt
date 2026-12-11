@@ -34,6 +34,9 @@ if(NOT EXISTS "${TE_DIR}/modules/juce/CMakeLists.txt")
     message(FATAL_ERROR "Tracktion Engine / JUCE sources missing. Run: cmake -P scripts/bootstrap.cmake")
 endif()
 
+include(cmake/PatchJUCE.cmake)
+cdaw_patch_juce("${TE_DIR}/modules/juce")
+
 add_subdirectory("${TE_DIR}" tracktion_engine EXCLUDE_FROM_ALL)
 
 include(cmake/CDAWModules.cmake)
