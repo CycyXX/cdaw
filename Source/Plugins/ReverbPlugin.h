@@ -40,7 +40,8 @@ namespace cdaw
         //==============================================================================
         te::ParameterWithStateValue mix, preDelay, size, decay, diffusion, modulation,
                                     lowDecay, highDecay, dampFreq, early, width,
-                                    preLowCut, preHighCut, postLowCut, postHighCut, freeze;
+                                    preLowCut, preHighCut, postLowCut, postHighCut, freeze,
+                                    type, character, variation, pitch, duck;
 
         bool isFrozen() const                               { return freeze.getCurrentValue() >= 0.5f; }
         ReverbEngine::Settings getSettings() const;
