@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.25)
 
-project(CDAW VERSION 0.1.4 LANGUAGES C CXX)
+project(CDAW VERSION 0.1.5 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -36,6 +36,8 @@ endif()
 
 include(cmake/PatchJUCE.cmake)
 cdaw_patch_juce("${TE_DIR}/modules/juce")
+include(cmake/PatchTracktion.cmake)
+cdaw_patch_tracktion("${TE_DIR}")
 
 add_subdirectory("${TE_DIR}" tracktion_engine EXCLUDE_FROM_ALL)
 

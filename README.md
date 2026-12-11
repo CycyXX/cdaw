@@ -64,7 +64,7 @@ Built in C++20 on [JUCE](https://juce.com) and [Tracktion Engine](https://github
 
 **Exchange**
 - Export mixdown and stems to WAV, FLAC, OGG and MP3, of the whole song, the loop range, the selected range or from / to positions you type; freeze tracks. A stem is its track after its own fader, before its group and the master; an FX return's stem is what's sent to it, returned, so stems of a mix without group or master processing add up to the mix.
-- Loop range: drag in the ruler's middle strip to draw it, drag its edges to change it, drag inside it to move it; double-click switches looping on and off.
+- Loop range: drag in the ruler's middle strip to draw it, drag its edges to change it, drag inside it to move it; double-click switches looping on and off. Play starts at the cursor: it loops once it reaches the loop range, and plays straight on if the cursor is past it or there's no range.
 - [DAWproject](https://github.com/bitwig/dawproject) import and export, to move songs to and from Cubase, Bitwig, Studio One and others.
 - Cubase project import: opens Cubase 10.5 `.cpr` files directly, with tracks, audio, MIDI, the mixer and plugin settings (below).
 - C-Verb, C-Multicomp, C-Comp, C-Esser, C-Delay, C-Chorus, C-Phaser, C-Filter, C-Dist, C-Synth and C-Lead also build as VST3s for use in other DAWs.

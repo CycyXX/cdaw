@@ -4,13 +4,15 @@
 # updating JUCE.
 
 # Replaces `from` with `to` in `file_var`'s text, stopping if a new JUCE no longer has `from`.
-macro(cdaw_patch file_var from to)
+# (A function, not a macro: a macro would re-read the quotes and backslashes in the C++.)
+function(cdaw_patch file_var from to)
     string(FIND "${${file_var}}" "${from}" at)
     if(at EQUAL -1)
-        message(FATAL_ERROR "cmake/PatchJUCE.cmake doesn't match this JUCE any more: ${from}")
+        message(FATAL_ERROR "${CMAKE_CURRENT_LIST_FILE} doesn't match the source it patches any more: ${from}")
     endif()
-    string(REPLACE "${from}" "${to}" ${file_var} "${${file_var}}")
-endmacro()
+    string(REPLACE "${from}" "${to}" patched "${${file_var}}")
+    set(${file_var} "${patched}" PARENT_SCOPE)
+endfunction()
 
 # file(READ) drops the CRs of JUCE's CRLF line endings: put them back, so git shows only the real changes.
 function(cdaw_write_crlf file text)

@@ -74,6 +74,8 @@ if(NOT EXISTS "${te_full}/.git")
     endif()
 endif()
 
+# Undo cmake/PatchTracktion.cmake, which would block the update. The next configure applies it again.
+git(-C "${TE_PATH}" checkout --quiet -- modules/tracktion_engine)
 git(-C "${TE_PATH}" fetch --depth 1 origin "${TE_COMMIT}")
 git(-C "${TE_PATH}" checkout --quiet "${TE_COMMIT}")
 
