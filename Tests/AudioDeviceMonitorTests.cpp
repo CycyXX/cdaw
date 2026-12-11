@@ -168,6 +168,45 @@ namespace cdaw::test
                 expectEquals (r.fake->switches, 1);
             }
 
+            beginTest ("A sound server's ALSA device opens with 8 channels, not every channel it offers");
+            {
+                auto setupFor = [] (const juce::String& type, const juce::String& name)
+                {
+                    auto xml = std::make_unique<juce::XmlElement> ("DEVICESETUP");
+                    xml->setAttribute ("deviceType", type);
+                    xml->setAttribute ("audioOutputDeviceName", name);
+                    xml->setAttribute ("audioInputDeviceName", name);
+                    return xml;
+                };
+
+                auto pipewire = setupFor ("ALSA", "Default ALSA Output (currently PipeWire Media Server)");
+                AudioDeviceSetup::limitSoundServerChannels (*pipewire);
+
+               #if JUCE_LINUX
+                expectEquals (pipewire->getStringAttribute ("audioDeviceInChans"), juce::String ("11111111"));
+                expectEquals (pipewire->getStringAttribute ("audioDeviceOutChans"), juce::String ("11111111"));
+               #else
+                expect (! pipewire->hasAttribute ("audioDeviceInChans"));
+               #endif
+
+                // A choice made in the audio settings stays, whatever its size.
+                auto chosen = setupFor ("ALSA", "pipewire");
+                chosen->setAttribute ("audioDeviceInChans", "1");
+                chosen->setAttribute ("audioDeviceOutChans", "111111111111");
+                AudioDeviceSetup::limitSoundServerChannels (*chosen);
+                expectEquals (chosen->getStringAttribute ("audioDeviceInChans"), juce::String ("1"));
+                expectEquals (chosen->getStringAttribute ("audioDeviceOutChans"), juce::String ("111111111111"));
+
+                // Hardware devices and other device types keep the default.
+                auto hardware = setupFor ("ALSA", "USB Audio, USB Audio; Direct hardware device without any conversions");
+                AudioDeviceSetup::limitSoundServerChannels (*hardware);
+                expect (! hardware->hasAttribute ("audioDeviceInChans"));
+
+                auto asio = setupFor ("ASIO", "Yamaha Steinberg USB ASIO");
+                AudioDeviceSetup::limitSoundServerChannels (*asio);
+                expect (! asio->hasAttribute ("audioDeviceInChans"));
+            }
+
             // Last: the settings count as showing for 2 s (real time) after they close.
             beginTest ("Nothing changes while the device settings are open");
             {

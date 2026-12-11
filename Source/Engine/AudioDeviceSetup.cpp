@@ -31,12 +31,40 @@ namespace cdaw::AudioDeviceSetup
         return error.containsIgnoreCase ("rate") || error.containsIgnoreCase ("buffer") || error.containsIgnoreCase ("size");
     }
 
+    void limitSoundServerChannels (juce::XmlElement& setup)
+    {
+       #if JUCE_LINUX
+        if (setup.getStringAttribute ("deviceType") != "ALSA")
+            return;
+
+        if (setup.hasAttribute ("audioDeviceInChans") || setup.hasAttribute ("audioDeviceOutChans"))
+            return;
+
+        // Sound servers show up under these names; "hw:" and "plughw:" devices don't.
+        auto isSoundServer = [] (const juce::String& name)
+        {
+            return name.containsIgnoreCase ("PipeWire") || name.containsIgnoreCase ("PulseAudio")
+                || name.containsIgnoreCase ("Default ALSA");
+        };
+
+        if (! isSoundServer (setup.getStringAttribute ("audioOutputDeviceName"))
+            && ! isSoundServer (setup.getStringAttribute ("audioInputDeviceName")))
+            return;
+
+        setup.setAttribute ("audioDeviceInChans", "11111111");
+        setup.setAttribute ("audioDeviceOutChans", "11111111");
+       #else
+        juce::ignoreUnused (setup);
+       #endif
+    }
+
     /** Opens exactly the named device. Uses an XML state because
         AudioDeviceManager::setCurrentAudioDeviceType() first opens the type's default
         device, which for ASIO is the first registered driver (often a generic one).
         Returns the error ("" when it opened). */
     static juce::String tryOpenWith (juce::AudioDeviceManager& adm, const juce::String& typeName, const juce::String& deviceName,
-                                     const juce::String& inputName, double rate, int bufferSize)
+                                     const juce::String& inputName, double rate, int bufferSize,
+                                     const juce::XmlElement* channelsFrom = nullptr)
     {
         juce::XmlElement xml ("DEVICESETUP");
         xml.setAttribute ("deviceType", typeName);
@@ -45,6 +73,14 @@ namespace cdaw::AudioDeviceSetup
 
         if (rate > 0)        xml.setAttribute ("audioDeviceRate", rate);
         if (bufferSize > 0)  xml.setAttribute ("audioDeviceBufferSize", bufferSize);
+
+        // The channels of a device the user set up in the audio settings.
+        if (channelsFrom != nullptr)
+            for (auto* attribute : { "audioDeviceInChans", "audioDeviceOutChans" })
+                if (channelsFrom->hasAttribute (attribute))
+                    xml.setAttribute (attribute, channelsFrom->getStringAttribute (attribute));
+
+        limitSoundServerChannels (xml);
 
         auto error = adm.initialise (te::DeviceManager::defaultNumChannelsToOpen,
                                      te::DeviceManager::defaultNumChannelsToOpen,
@@ -137,6 +173,14 @@ namespace cdaw::AudioDeviceSetup
         xml->setAttribute ("audioInputDeviceName", setup.inputDeviceName);
         xml->setAttribute ("audioDeviceRate", setup.sampleRate);
         xml->setAttribute ("audioDeviceBufferSize", setup.bufferSize);
+
+        // The channels the user chose, as JUCE saves them: without them a reopen would take the default (all).
+        if (! setup.useDefaultInputChannels)
+            xml->setAttribute ("audioDeviceInChans", setup.inputChannels.toString (2));
+
+        if (! setup.useDefaultOutputChannels)
+            xml->setAttribute ("audioDeviceOutChans", setup.outputChannels.toString (2));
+
         return xml;
     }
 
@@ -169,7 +213,7 @@ namespace cdaw::AudioDeviceSetup
             return false;
 
         auto error = tryOpenWith (adm, type, out, in, preferred.getDoubleAttribute ("audioDeviceRate"),
-                                  preferred.getIntAttribute ("audioDeviceBufferSize"));
+                                  preferred.getIntAttribute ("audioDeviceBufferSize"), &preferred);
 
         if (error.isEmpty())
             return true;

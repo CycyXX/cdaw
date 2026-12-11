@@ -1,5 +1,6 @@
 #include "CDAWEngine.h"
 #include "PluginWindow.h"
+#include "AudioDeviceSetup.h"
 #include "SafeAsioType.h"
 #include "../Plugins/BuiltInPlugins.h"
 #include "../App/AppSettings.h"
@@ -227,6 +228,27 @@ namespace cdaw
         // Register filtered device types, then open the saved device (falling back safely).
         registerAudioDeviceTypes (engine->getDeviceManager().deviceManager);
         disableMicrosoftGSSynthByDefault (engine->getPropertyStorage());
+
+        // CDAW has no retrospective audio recording. Tracktion would still keep 30 s of every input channel,
+        // allocated inside the first audio callback (128 inputs: about 740 MB, which stalls the callback and makes
+        // the device look stopped). 0 turns it off; raise it if retrospective recording is ever built.
+        engine->getPropertyStorage().setProperty (te::SettingID::retrospectiveRecord, 0);
+
+        // The device saved by an earlier run opens with every channel its driver offers unless it has a choice
+        // of channels: on Linux a sound server offers 128 or more. Give it a limit before it opens.
+        {
+            auto& storage = engine->getPropertyStorage();
+
+            if (auto saved = storage.getXmlProperty (te::SettingID::audio_device_setup))
+            {
+                const auto before = saved->toString();
+                AudioDeviceSetup::limitSoundServerChannels (*saved);
+
+                if (saved->toString() != before)
+                    storage.setXmlProperty (te::SettingID::audio_device_setup, *saved);
+            }
+        }
+
         engine->getDeviceManager().initialise (te::DeviceManager::defaultNumChannelsToOpen,
                                                te::DeviceManager::defaultNumChannelsToOpen);
 

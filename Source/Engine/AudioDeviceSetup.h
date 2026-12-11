@@ -21,6 +21,13 @@ namespace cdaw
         /** Opens the audio settings dialog (device, rate, buffer, channels, ASIO panel). */
         void showAudioSettings (te::Engine&);
 
+        /** Linux: PipeWire's and PulseAudio's ALSA devices accept any channel count, so JUCE opens as many as
+            Tracktion asks for (128 in, 128 out), each one a device, a meter and a mixer channel. When the setup
+            names such a device and has no channel choice yet, it gets the first 8 inputs and outputs. A choice
+            made in the audio settings (channel attributes present), hardware devices and other device types are
+            left alone. Elsewhere it does nothing. */
+        void limitSoundServerChannels (juce::XmlElement& setup);
+
         /** The open device as a DEVICESETUP element (type, output, input, rate, buffer), or null. */
         std::unique_ptr<juce::XmlElement> describeOpenDevice (juce::AudioDeviceManager&);
 
