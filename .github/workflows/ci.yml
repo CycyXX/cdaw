@@ -1,6 +1,9 @@
 name: CI
 
-# Builds CDAW, its tests and the VST3s on Windows, and runs the tests.
+# Builds CDAW, its tests and the VST3s on Windows and on Linux, and runs the tests.
+#
+# The windows job is the one the branch rule requires. The linux job runs alongside it and reports on its
+# own; it can be made required once it has been stable for a while.
 #
 # This has to stay one job that always reports, because the branch rule requires it: GitHub would wait
 # forever on a required check that never started. So a pull request that only changes docs still runs
@@ -60,8 +63,7 @@ jobs:
 
       - name: Fetch Tracktion Engine, JUCE and the plugins
         if: steps.changes.outputs.code != 'false'
-        shell: powershell
-        run: .\scripts\bootstrap.ps1
+        run: cmake -P scripts/bootstrap.cmake
 
       - name: Install Ninja
         if: steps.changes.outputs.code != 'false'
@@ -86,6 +88,67 @@ jobs:
           # A stuck test fails after this long, and prints where it's stuck.
           CDAW_TEST_HANG_SECONDS: "600"
         run: .\build\ci\Tests\CDAW_Tests_artefacts\Release\CDAW_Tests.exe
+
+      - name: Show how much the cache saved
+        if: always() && steps.changes.outputs.code != 'false'
+        continue-on-error: true
+        run: sccache --show-stats
+
+  linux:
+    name: linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    env:
+      SCCACHE_GHA_ENABLED: "true"
+      SCCACHE_IGNORE_SERVER_IO_ERROR: "1"
+
+    steps:
+      - name: See whether any code changed
+        id: changes
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Both ends of a rename: moving a source file into docs/ is not a docs change.
+          files=$(gh api repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/files --paginate --jq '.[]|.filename,.previous_filename|select(.)') || files=""
+          # GitHub lists at most 3000 files, so a list that long may be incomplete. If the list can't be
+          # trusted, build: only a known docs-only change skips.
+          build=true
+          if [ -n "$files" ] && [ "$(echo "$files" | wc -l)" -lt 3000 ] \
+             && ! echo "$files" | grep -qvE '\.md$|^docs/|^\.github/ISSUE_TEMPLATE/|^\.github/pull_request_template'; then
+            build=false
+          fi
+          echo "Build needed: $build"
+          echo "code=$build" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v7
+        if: steps.changes.outputs.code != 'false'
+
+      - name: Fetch Tracktion Engine, JUCE and the plugins
+        if: steps.changes.outputs.code != 'false'
+        run: cmake -P scripts/bootstrap.cmake
+
+      - name: Install the build dependencies
+        if: steps.changes.outputs.code != 'false'
+        run: ./scripts/setup-toolchain-linux.sh
+
+      - name: Set up the compiler cache
+        if: steps.changes.outputs.code != 'false'
+        uses: mozilla-actions/sccache-action@v0.0.11
+        with:
+          version: v0.19.0
+
+      - name: Build
+        if: steps.changes.outputs.code != 'false'
+        run: cmake -DPRESET=ci-linux -P scripts/build.cmake
+
+      - name: Test
+        if: steps.changes.outputs.code != 'false'
+        timeout-minutes: 45
+        env:
+          # A stuck test fails after this long, and prints where it's stuck.
+          CDAW_TEST_HANG_SECONDS: "600"
+        run: xvfb-run -a ./build/ci-linux/Tests/CDAW_Tests_artefacts/Release/CDAW_Tests
 
       - name: Show how much the cache saved
         if: always() && steps.changes.outputs.code != 'false'

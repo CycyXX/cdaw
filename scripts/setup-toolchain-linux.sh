@@ -7,6 +7,7 @@ set -euo pipefail
 if [ -r /etc/os-release ]; then . /etc/os-release; fi
 ids=" ${ID:-} ${ID_LIKE:-} "
 
+pre=()
 if [[ "$ids" == *" fedora "* || "$ids" == *" rhel "* ]]; then
     cmd=(dnf install -y gcc-c++ cmake ninja-build git pkgconf-pkg-config
          alsa-lib-devel pipewire-jack-audio-connection-kit-devel
@@ -14,6 +15,7 @@ if [[ "$ids" == *" fedora "* || "$ids" == *" rhel "* ]]; then
          libX11-devel libXext-devel libXinerama-devel libXrandr-devel libXcursor-devel libXcomposite-devel libXrender-devel
          mesa-libGL-devel lame-libs ccache)
 elif [[ "$ids" == *" debian "* || "$ids" == *" ubuntu "* ]]; then
+    pre=(apt-get update)
     cmd=(apt-get install -y g++ cmake ninja-build git pkg-config
          libasound2-dev libjack-jackd2-dev libfreetype-dev libfontconfig1-dev
          libx11-dev libxext-dev libxinerama-dev libxrandr-dev libxcursor-dev libxcomposite-dev libxrender-dev
@@ -31,8 +33,10 @@ else
 fi
 
 if [ "${1:-}" = "--no-sudo" ]; then
+    if [ ${#pre[@]} -gt 0 ]; then echo "${pre[*]}"; fi
     echo "${cmd[*]}"
     exit 0
 fi
 
+if [ ${#pre[@]} -gt 0 ]; then "${prefix[@]}" "${pre[@]}"; fi
 "${prefix[@]}" "${cmd[@]}"
