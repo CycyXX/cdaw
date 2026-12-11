@@ -83,3 +83,21 @@ Before you start:
 - [ ] Export the song as 24-bit / 48 kHz WAV.
 - [ ] Export stems; import them into another DAW at bar 1; they line up.
 - [ ] Export MP3 (needs libmp3lame.dll, see README).
+
+## Linux
+Everything above applies; these are the parts that differ. Run them on a desktop with PipeWire (Fedora's default).
+- [ ] First start: the status bar shows `ALSA: pipewire  48.0 kHz  128 smp` (or the device you chose). Audio plays.
+      `pw-top` shows CDAW with a 128-sample quantum, or the one in `PIPEWIRE_QUANTUM`.
+- [ ] Preferences > Audio: switch the device type to JACK, pick the client of your interface, play, switch back.
+      A USB interface plugged in or out while running: CDAW falls back to the PipeWire device and switches back.
+- [ ] Record a guitar DI from the interface through ALSA / JACK: latency shown in the status bar, take lands where
+      it was played (loop-take capture, punch in / out).
+- [ ] USB keyboard into C-Synth and C-Lead: notes, pitch bend, mod wheel, sustain pedal.
+- [ ] A third-party VST3 in `~/.vst3` or `/usr/lib64/vst3` is found by Options > Scan; its editor window opens
+      (X11 or through XWayland), can be moved and closed, and a crashing plugin doesn't take CDAW down.
+- [ ] Double-click a `.cdaw` file in the file manager: CDAW starts with it open, with its icon in the dash. The
+      desktop entry, MIME type and icons are in `~/.local/share` (applications, mime/packages, icons/hicolor).
+- [ ] Export MP3 (needs the system LAME: `dnf install lame-libs`).
+- [ ] Plugins > Check for Plugin Updates, from a CDAW built in its source folder: Update and Restart opens a
+      terminal, rebuilds and starts CDAW again.
+- [ ] Hang the UI on purpose (a plugin that blocks): `Logs/` names the function the main thread is stuck in.
