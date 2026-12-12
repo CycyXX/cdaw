@@ -19,6 +19,9 @@ namespace cdaw::test
         void laneMouseDown (te::Track&, const juce::MouseEvent&) override  {}
         void laneMouseDrag (te::Track&, const juce::MouseEvent&) override  {}
         void laneMouseUp (te::Track&, const juce::MouseEvent&) override    {}
+        void beginRightPress (const juce::MouseEvent&, std::function<void()>) override {}
+        void dragRightPress (const juce::MouseEvent&) override              {}
+        void endRightPress (const juce::MouseEvent&) override               {}
         void showClipMenu (te::Clip&) override                              {}
         void openClipEditor (te::Clip&) override                            {}
         void showTrackMenu (te::Track&) override                            {}

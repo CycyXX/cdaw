@@ -6,6 +6,7 @@
 #include "TrackLane.h"
 #include "AutomationLane.h"
 #include "ArrangerLane.h"
+#include "ToolPalette.h"
 #include "../Common/FlaggedAsyncUpdater.h"
 
 namespace cdaw
@@ -65,6 +66,9 @@ namespace cdaw
         void laneMouseDown (te::Track&, const juce::MouseEvent&) override;
         void laneMouseDrag (te::Track&, const juce::MouseEvent&) override;
         void laneMouseUp (te::Track&, const juce::MouseEvent&) override;
+        void beginRightPress (const juce::MouseEvent&, std::function<void()> onQuickClick) override;
+        void dragRightPress (const juce::MouseEvent&) override;
+        void endRightPress (const juce::MouseEvent&) override;
         void showClipMenu (te::Clip&) override;
         void openClipEditor (te::Clip&) override;
         void showTrackMenu (te::Track&) override;
@@ -78,6 +82,22 @@ namespace cdaw
     private:
         struct Overlay;
         struct EmptyArea;
+
+        /** Right button held: shows the tool palette after rightHoldMs. */
+        void showToolPalette();
+        static constexpr int rightHoldMs = 300;
+
+        struct HoldTimer : public juce::Timer
+        {
+            std::function<void()> onHold;
+            void timerCallback() override       { stopTimer(); if (onHold) onHold(); }
+        };
+
+        HoldTimer holdTimer;
+        std::unique_ptr<ToolPalette> toolPalette;
+        std::function<void()> rightPressAction;
+        juce::Point<int> rightPressAt;
+        bool rightPressActive = false;
 
         /** "Add Audio Track / Instrument Track..." menu, for right-clicks on empty space. */
         void showAddTrackMenu();

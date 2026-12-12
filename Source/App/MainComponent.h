@@ -6,6 +6,7 @@ namespace cdaw
 {
     class StatusBar;
     class TransportBar;
+    class ClipInfoBar;
     class ArrangeView;
     class ProjectSession;
     class InspectorPanel;
@@ -67,6 +68,7 @@ namespace cdaw
         juce::MenuBarComponent menuBar { this };
         std::unique_ptr<StatusBar> statusBar;
         std::unique_ptr<TransportBar> transportBar;
+        std::unique_ptr<ClipInfoBar> clipInfoBar;
         std::unique_ptr<ArrangeView> arrangeView;
         std::unique_ptr<InspectorPanel> inspector;
         bool showInspector = true;

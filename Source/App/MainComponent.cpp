@@ -14,6 +14,7 @@
 #include "../UI/Notes/NotesPage.h"
 #include "../UI/Project/TemplateDialogs.h"
 #include "../UI/Arrange/ArrangeView.h"
+#include "../UI/Arrange/ClipInfoBar.h"
 #include "../UI/Inspector/InspectorPanel.h"
 #include "../UI/LowerZone.h"
 #include "../Render/ExportService.h"
@@ -85,6 +86,7 @@ namespace cdaw
         inspector.reset();
         lowerZone.reset();
         arrangeView.reset();
+        clipInfoBar.reset();
         transportBar.reset();
     }
 
@@ -122,6 +124,9 @@ namespace cdaw
         if (transportBar != nullptr)
             transportBar->setBounds (r.removeFromTop (54));
 
+        if (clipInfoBar != nullptr)
+            clipInfoBar->setBounds (r.removeFromTop (ClipInfoBar::barHeight));
+
         if (lowerZone != nullptr)
         {
             lowerZone->setVisible (showLowerZone);
@@ -148,6 +153,7 @@ namespace cdaw
         inspector.reset();
         lowerZone.reset();
         arrangeView.reset();
+        clipInfoBar.reset();
         transportBar.reset();
         placeholder.reset();
 
@@ -155,6 +161,7 @@ namespace cdaw
         {
             auto& ctx = AppContext::get();
             transportBar = std::make_unique<TransportBar> (s->getEdit(), s->getViewState(), ctx.commandManager);
+            clipInfoBar = std::make_unique<ClipInfoBar> (s->getEdit(), s->getViewState());
             arrangeView = std::make_unique<ArrangeView> (*s, s->getViewState());
             arrangeView->onTrackCommand = [this] (int cmd) { performTrackCommand (cmd); };
             arrangeView->onEditLyrics = [this] (te::ArrangerClip& section)
@@ -185,6 +192,7 @@ namespace cdaw
             addChildComponent (*lowerZone);
 
             addAndMakeVisible (*transportBar);
+            addAndMakeVisible (*clipInfoBar);
             addAndMakeVisible (*arrangeView);
             addAndMakeVisible (*inspector);
 
@@ -298,6 +306,7 @@ namespace cdaw
         inspector.reset();
         lowerZone.reset();
         arrangeView.reset();
+        clipInfoBar.reset();
         transportBar.reset();
         ClipOps::cancelRunningImport();
         ctx.session.reset();

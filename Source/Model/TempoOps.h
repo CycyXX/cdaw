@@ -21,6 +21,11 @@ namespace cdaw::TempoOps
         time ("1:23.5", "83.5 s"). Nothing if it can't be read. */
     std::optional<te::TimePosition> parsePosition (te::Edit&, const juce::String&);
 
+    /** A length starting at `start` as bars.beats.ticks counted from 0 ("1.2.000" is a bar and two
+        beats), and the reverse. Counted in beats, so it stays right over tempo changes. */
+    juce::String formatLength (te::Edit&, te::TimePosition start, te::TimeDuration length);
+    std::optional<te::TimeDuration> parseLength (te::Edit&, te::TimePosition start, const juce::String&);
+
     /** A time as m:ss.mmm. */
     juce::String formatTime (te::TimePosition);
 }

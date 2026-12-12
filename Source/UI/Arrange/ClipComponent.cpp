@@ -701,7 +701,9 @@ namespace cdaw
             if (! sm.isSelected (clip.get()))
                 GroupEdit::selectClip (sm, *clip, false);
 
-            host.showClipMenu (*clip);
+            // A quick click opens the menu (on release); holding the button shows the tool palette.
+            te::Clip::Ptr held = clip;
+            host.beginRightPress (e.getEventRelativeTo (&host.asComponent()), [h = &host, held] { h->showClipMenu (*held); });
             return;
         }
 
@@ -792,7 +794,13 @@ namespace cdaw
 
     void ClipComponent::mouseDrag (const juce::MouseEvent& e)
     {
-        if (e.mods.isPopupMenu() || ! e.mouseWasDraggedSinceMouseDown())
+        if (e.mods.isPopupMenu())
+        {
+            host.dragRightPress (e.getEventRelativeTo (&host.asComponent()));
+            return;
+        }
+
+        if (! e.mouseWasDraggedSinceMouseDown())
             return;
 
         auto tool = viewState.getTool();
@@ -886,6 +894,14 @@ namespace cdaw
 
     void ClipComponent::mouseUp (const juce::MouseEvent& e)
     {
+        if (e.mods.isPopupMenu())
+        {
+            host.endRightPress (e.getEventRelativeTo (&host.asComponent()));
+            linkedClips.clear();
+            dragging = false;
+            return;
+        }
+
         if (dragZone == Zone::body && ! e.mods.isPopupMenu())
         {
             auto tool = viewState.getTool();
