@@ -40,7 +40,10 @@ namespace cdaw
     }
 
     MainWindow::MainWindow()
-        : DocumentWindow ("CDAW", Palette::windowBackground, DocumentWindow::allButtons)
+        // On Linux a window on the desktop is mapped (put on screen) by JUCE whenever it is fronted, and
+        // setUsingNativeTitleBar / setResizable below do that: the window would sit there blank, at its default
+        // size, for the whole startup. It joins the desktop in showWindow() instead.
+        : DocumentWindow ("CDAW", Palette::windowBackground, DocumentWindow::allButtons, ! JUCE_LINUX)
     {
         setUsingNativeTitleBar (true);
         setResizable (true, false);
@@ -54,6 +57,9 @@ namespace cdaw
     void MainWindow::showWindow()
     {
         auto stored = AppContext::get().settings.getString (SettingKeys::mainWindowState);
+
+        if (! isOnDesktop())
+            addToDesktop();
 
         // Everything below (restoring the size, maximising) happens out of sight.
         setCloaked (*this, true);

@@ -37,6 +37,9 @@ namespace cdaw
 
         static constexpr int width = 104;
 
+        /** The track this strip controls; null for the master. */
+        te::Track* getTrack() const             { return track.get(); }
+
         /** Right-click on a strip: shows the full track menu (set by the owner). */
         std::function<void (te::Track&)> onTrackMenu;
 
@@ -44,15 +47,16 @@ namespace cdaw
         std::function<void()> onLayoutChanged;
 
         /** Slot rows this strip would like (its slots plus the "+" button); 0 if it has none. */
+        int getWantedInstrumentRows() const     { return instrument != nullptr ? 1 : 0; }
         int getWantedInsertRows() const;
         int getWantedSendRows() const;
 
-        /** Rows reserved for inserts and sends. The mixer gives every strip the same values so
-            the faders line up; a list longer than its rows scrolls. */
-        void setSectionRows (int insertRows, int sendRows);
+        /** Rows reserved for the instrument, inserts and sends. The mixer gives every strip the same
+            values so the faders line up; a list longer than its rows scrolls. */
+        void setSectionRows (int instrumentRows, int insertRows, int sendRows);
 
         /** Height of everything except the fader, for the given section rows. */
-        static int getFixedHeight (int insertRows, int sendRows);
+        static int getFixedHeight (int instrumentRows, int insertRows, int sendRows);
 
         static constexpr int minFaderHeight = 140;
 
@@ -70,20 +74,21 @@ namespace cdaw
         {
             // Selection: repaint only when this strip's selected state flips.
             auto selected = track != nullptr && viewState.selectionManager.isSelected (track.get());
-            if (selected != lastSelected) { lastSelected = selected; repaint(); }
+            if (selected != lastSelected) { lastSelected = selected; updateSelectedLook(); }
         }
+        void updateSelectedLook();
         bool lastSelected = false;
         juce::String kindText;
         te::VolumeAndPanPlugin* getVolumePlugin() const;
 
         EditViewState& viewState;
         te::Track::Ptr track;     // null = master
-        std::unique_ptr<InsertSlots> inserts;
+        std::unique_ptr<InsertSlots> instrument, inserts;
         std::unique_ptr<SendSlots> sends;
         juce::Viewport insertsView, sendsView;
-        int insertRows = 2, sendRows = 2;
+        int instrumentRows = 0, insertRows = 2, sendRows = 2;
         std::unique_ptr<LevelMeter> meter;
-        juce::Slider fader;
+        WheelSafeSlider fader;
         PanKnob pan;
         juce::Label dbLabel, nameLabel;
         PeakReadout peakLabel;
@@ -95,6 +100,7 @@ namespace cdaw
     /** All channel strips side by side, master on the right. */
     class MixerView : public juce::Component,
                       private juce::ValueTree::Listener,
+                      private juce::ChangeListener,
                       private FlaggedAsyncUpdater
     {
     public:
@@ -105,9 +111,14 @@ namespace cdaw
 
         void paint (juce::Graphics&) override;
         void resized() override;
+        void visibilityChanged() override       { if (revealPending && isShowing()) revealSelectedStrip(); }
 
     private:
         void rebuild();
+        void changeListenerCallback (juce::ChangeBroadcaster*) override     { revealSelectedStrip(); }
+
+        /** Scrolls the strip of the selected track into view (when the mixer isn't showing, once it is). */
+        void revealSelectedStrip();
         void layoutStrips();
         void handleAsyncUpdate() override               { if (compareAndReset (needsRebuild)) rebuild(); }
         void valueTreeChildAdded (juce::ValueTree&, juce::ValueTree& c) override         { if (te::TrackList::isTrack (c)) markAndUpdate (needsRebuild); }
@@ -134,6 +145,7 @@ namespace cdaw
         std::unique_ptr<SpectrumView> spectrum;
         std::unique_ptr<InputsPanel> inputs;
         bool needsRebuild = false;
+        bool revealPending = false;
 
         bool isSpectrumShown() const;
         void syncSpectrum();

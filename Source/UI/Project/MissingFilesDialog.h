@@ -37,6 +37,8 @@ namespace cdaw
         juce::String message;
 
         juce::ListBox list { {}, this };
+        juce::TextEditor pluginList;
+        juce::Rectangle<int> pluginHeading;
         juce::TextButton locateButton { "Locate File..." }, searchButton { "Search Folder..." }, doneButton { "Done" };
         std::unique_ptr<juce::FileChooser> chooser;
     };

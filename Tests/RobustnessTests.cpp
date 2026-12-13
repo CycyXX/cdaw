@@ -111,6 +111,34 @@ namespace cdaw::test
                 expect (reopened.hasChangedSinceSaved(), "the repaired path is saved on the next save");
             }
 
+            beginTest ("A project saved on Windows (backslash paths) finds its audio on any system");
+            {
+                auto root = getTestDir().getChildFile ("RelinkWindows");
+                root.deleteRecursively();
+                root.createDirectory();
+
+                auto projectFile = ProjectSession::createProjectFolder (root, "Song");
+                {
+                    ProjectSession session (engine, projectFile);
+                    auto wav = session.getAudioFolder().getChildFile ("take.wav");
+                    expect (writeSineFile ("relink_win", 1.0, 0.5f).copyFileTo (wav));
+                    expect (te::getFirstAudioTrack (session.getEdit())->insertWaveClip ("take", wav, { { te::TimePosition(), te::TimeDuration::fromSeconds (1.0) }, {} }, false) != nullptr);
+                    expect (session.save());
+                }
+
+                auto xml = projectFile.loadFileAsString();
+                auto windows = xml.replace ("../Audio/take.wav", "..\\Audio\\take.wav");
+                expect (windows.contains ("..\\Audio\\take.wav") || xml.contains ("..\\Audio\\take.wav"), "the path is stored relative");
+                projectFile.replaceWithText (windows);
+
+                ProjectSession reopened (engine, projectFile);
+                expectEquals (reopened.getReconnectedFileCount(), 0);
+                expect (MissingMedia::findMissingAudio (reopened.getEdit()).isEmpty(), "nothing is reported missing");
+
+                auto clip = dynamic_cast<te::AudioClipBase*> (te::getFirstAudioTrack (reopened.getEdit())->getClips()[0]);
+                expect (clip != nullptr && clip->getSourceFileReference().getFile() == reopened.getAudioFolder().getChildFile ("take.wav"));
+            }
+
             beginTest ("Missing audio outside the project can be found by folder or pointed at");
             {
                 auto root = getTestDir().getChildFile ("Relink2");

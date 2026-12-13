@@ -14,6 +14,7 @@
 #include "../UI/Notes/NotesPage.h"
 #include "../UI/Project/TemplateDialogs.h"
 #include "../UI/Arrange/ArrangeView.h"
+#include "../UI/Arrange/ClipInfoBar.h"
 #include "../UI/Inspector/InspectorPanel.h"
 #include "../UI/LowerZone.h"
 #include "../Render/ExportService.h"
@@ -25,6 +26,7 @@
 #include "../UI/Common/ProjectLoadWindow.h"
 #include "../UI/Common/StatusBar.h"
 #include "Shared/LookAndFeel/Palette.h"
+#include "../UI/Transport/MetronomePanel.h"
 #include "../UI/Transport/TransportBar.h"
 
 namespace cdaw
@@ -65,6 +67,7 @@ namespace cdaw
             ctx.commandManager.getKeyMappings()->restoreFromXml (*keys);
 
         ctx.commandManager.getKeyMappings()->addChangeListener (this);
+        MetronomePanel::upgradeStoredSound (ctx.engine());
         setWantsKeyboardFocus (true);
         lowerZoneHeight = ctx.settings.getInt (SettingKeys::lowerZoneHeight, 460);
 
@@ -83,6 +86,7 @@ namespace cdaw
         inspector.reset();
         lowerZone.reset();
         arrangeView.reset();
+        clipInfoBar.reset();
         transportBar.reset();
     }
 
@@ -120,6 +124,9 @@ namespace cdaw
         if (transportBar != nullptr)
             transportBar->setBounds (r.removeFromTop (54));
 
+        if (clipInfoBar != nullptr)
+            clipInfoBar->setBounds (r.removeFromTop (ClipInfoBar::barHeight));
+
         if (lowerZone != nullptr)
         {
             lowerZone->setVisible (showLowerZone);
@@ -146,6 +153,7 @@ namespace cdaw
         inspector.reset();
         lowerZone.reset();
         arrangeView.reset();
+        clipInfoBar.reset();
         transportBar.reset();
         placeholder.reset();
 
@@ -153,6 +161,7 @@ namespace cdaw
         {
             auto& ctx = AppContext::get();
             transportBar = std::make_unique<TransportBar> (s->getEdit(), s->getViewState(), ctx.commandManager);
+            clipInfoBar = std::make_unique<ClipInfoBar> (s->getEdit(), s->getViewState());
             arrangeView = std::make_unique<ArrangeView> (*s, s->getViewState());
             arrangeView->onTrackCommand = [this] (int cmd) { performTrackCommand (cmd); };
             arrangeView->onEditLyrics = [this] (te::ArrangerClip& section)
@@ -183,13 +192,14 @@ namespace cdaw
             addChildComponent (*lowerZone);
 
             addAndMakeVisible (*transportBar);
+            addAndMakeVisible (*clipInfoBar);
             addAndMakeVisible (*arrangeView);
             addAndMakeVisible (*inspector);
 
-            // Bottom panel: the mixer is open by default; remember the last choice.
+            // Bottom panel: always opens on the mixer; whether it is shown is remembered.
             auto& settings = AppContext::get().settings;
             showLowerZone = settings.getBool (SettingKeys::lowerZoneVisible, true);
-            lowerZone->showPage ((LowerZone::Page) settings.getInt (SettingKeys::lowerZonePage, (int) LowerZone::Page::mixer));
+            lowerZone->showPage (LowerZone::Page::mixer);
         }
         else
         {
@@ -296,6 +306,7 @@ namespace cdaw
         inspector.reset();
         lowerZone.reset();
         arrangeView.reset();
+        clipInfoBar.reset();
         transportBar.reset();
         ClipOps::cancelRunningImport();
         ctx.session.reset();
@@ -783,28 +794,33 @@ namespace cdaw
                 if (! source.existsAsFile())
                     return;
 
-                auto options = juce::MessageBoxOptions::makeOptionsYesNoCancel (
-                    juce::MessageBoxIconType::QuestionIcon, "Import Cubase Project",
+                auto* aw = new juce::AlertWindow (
+                    "Import Cubase Project",
                     "Cubase's own effects only run inside Cubase. CDAW replaces them with its own where they sound the same "
                     "(Frequency by the EQ, Compressor by C-Comp).\n\n"
                     "Should it also use CDAW effects that only sound similar (limiters, tube and vintage compressors, "
                     "the de-esser...)? The import report lists them, so you can listen.",
-                    "Also similar ones", "Only the same sound", "Cancel", this);
+                    juce::MessageBoxIconType::QuestionIcon, this);
+                aw->addTextEditor ("name", source.getFileNameWithoutExtension(), "Name of the new CDAW project:");
+                aw->addButton ("Also similar ones", 1);
+                aw->addButton ("Only the same sound", 2);
+                aw->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
 
-                juce::AlertWindow::showAsync (options, [this, source] (int result)
+                aw->enterModalState (true, juce::ModalCallbackFunction::create ([this, aw, source] (int result)
                 {
                     if (result != 0)
-                        importCubaseProject (source, result == 1);
-                });
+                        importCubaseProject (source, result == 1, aw->getTextEditorContents ("name"));
+                }), true);
             });
         });
     }
 
-    void MainComponent::importCubaseProject (const juce::File& source, bool matchSimilarPlugins)
+    void MainComponent::importCubaseProject (const juce::File& source, bool matchSimilarPlugins, const juce::String& projectName)
     {
         auto& ctx = AppContext::get();
         ctx.settings.getProjectsFolder().createDirectory();
-        auto file = ProjectSession::createProjectFolder (ctx.settings.getProjectsFolder(), source.getFileNameWithoutExtension());
+        auto file = ProjectSession::createProjectFolder (ctx.settings.getProjectsFolder(),
+                                                         projectName.trim().isNotEmpty() ? projectName : source.getFileNameWithoutExtension());
         openProject (file);
 
         auto* sess = getSession();
@@ -924,7 +940,7 @@ namespace cdaw
 
             case State::localChanges:
                 tell (juce::MessageBoxIconType::InfoIcon,
-                      "third_party\\cdaw-plugins has uncommitted changes, which an update would mix up with the new version. "
+                      "third_party/cdaw-plugins has uncommitted changes, which an update would mix up with the new version. "
                       "Commit them in cdaw-plugins, or discard them, then check again.");
                 return;
 
@@ -955,7 +971,7 @@ namespace cdaw
         message << "\nUpdate and Restart closes CDAW, rebuilds it with the new plugins in a console window "
                    "(usually a few minutes) and starts it again. The new plugin version is left staged in CDAW's git, "
                    "to commit like your other changes.\n\n"
-                   "The VST3s in Cubase aren't changed: update those with Install-Plugins.bat in cdaw-plugins.";
+                   "The VST3s installed for other hosts (Cubase and the like) aren't changed: update those with the installer in cdaw-plugins.";
 
         juce::Component::SafePointer<MainComponent> self (this);
         auto options = juce::MessageBoxOptions::makeOptionsOkCancel (juce::MessageBoxIconType::QuestionIcon, title, message,
@@ -980,7 +996,7 @@ namespace cdaw
                 if (self != nullptr)
                     juce::AlertWindow::showAsync (juce::MessageBoxOptions::makeOptionsOk (juce::MessageBoxIconType::WarningIcon,
                         "Check for Plugin Updates",
-                        "Couldn't start Update-Plugins.bat in " + source.getFullPathName() + ". CDAW stays open.",
+                        "Couldn't start " + PluginUpdates::updateScriptName() + " in " + source.getFullPathName() + ". CDAW stays open.",
                         "OK", self.getComponent()), nullptr);
             });
         });
@@ -991,7 +1007,7 @@ namespace cdaw
         if (getSession() == nullptr)
             return;
 
-        chooser = std::make_unique<juce::FileChooser> ("Open VST3 plugin", juce::File ("C:\\Program Files\\Common Files\\VST3"), "*.vst3");
+        chooser = std::make_unique<juce::FileChooser> ("Open VST3 plugin", AppSettings::getDefaultVst3Folder(), "*.vst3");
         chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles
                                 | juce::FileBrowserComponent::canSelectDirectories,
                               [this] (const juce::FileChooser& fc)
@@ -1123,9 +1139,38 @@ namespace cdaw
     }
 
     //==============================================================================
+    /** Audio > Buffer Size: runs the device at that size and says what it ended up with. */
+    static void applyBufferSize (int samples)
+    {
+        auto& ctx = AppContext::get();
+        auto& adm = ctx.engine().getDeviceManager().deviceManager;
+
+        auto say = [&ctx] (const juce::String& message)
+        {
+            juce::Logger::writeToLog ("Audio device: " + message);
+
+            if (ctx.postStatus)
+                ctx.postStatus (message);
+        };
+
+        if (auto error = AudioDeviceSetup::setBufferSize (adm, ctx.settings, samples); error.isNotEmpty())
+        {
+            say ("Couldn't change the buffer size to " + juce::String (samples) + " samples: " + error);
+            return;
+        }
+
+        auto message = "Buffer size " + juce::String (samples) + " samples: " + AudioDeviceSetup::describeCurrentDevice (ctx.engine());
+
+        if (auto* device = adm.getCurrentAudioDevice(); device != nullptr && device->getCurrentBufferSizeSamples() != samples)
+            message += ". The audio server kept " + juce::String (device->getCurrentBufferSizeSamples())
+                       + " samples: another program may need that size.";
+
+        say (message);
+    }
+
     juce::StringArray MainComponent::getMenuBarNames()
     {
-        return { "File", "Edit", "Transport", "Track", "View", "Plugins" };
+        return { "File", "Edit", "Transport", "Track", "View", "Audio", "Plugins" };
     }
 
     juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
@@ -1159,7 +1204,7 @@ namespace cdaw
             add ({ CommandIDs::saveAsTemplate, CommandIDs::revealProjectFolder, CommandIDs::locateMissingFiles,
                    0, CommandIDs::importAudio, CommandIDs::importMidi, CommandIDs::importDawProject, CommandIDs::importCubaseProject,
                    0, CommandIDs::exportMixdown, CommandIDs::exportStems, CommandIDs::exportMidi, CommandIDs::exportDawProject,
-                   0, CommandIDs::showAudioSettings, CommandIDs::reconnectAudioDevice, CommandIDs::showPreferences,
+                   0, CommandIDs::showPreferences,
                    0, juce::StandardApplicationCommandIDs::quit });
         }
         else if (index == 1)
@@ -1221,6 +1266,39 @@ namespace cdaw
                    CommandIDs::zoomInVertical, CommandIDs::zoomOutVertical });
         }
         else if (index == 5)
+        {
+            add ({ CommandIDs::showAudioSettings });
+
+            // Buffer size: smaller is less latency and more CPU. The device runs again at once.
+            auto& adm = ctx.engine().getDeviceManager().deviceManager;
+            const auto choices = AudioDeviceSetup::getBufferSizeChoices (adm);
+            const double rate = adm.getCurrentAudioDevice() != nullptr ? adm.getCurrentAudioDevice()->getCurrentSampleRate() : 48000.0;
+
+            juce::PopupMenu sizes;
+
+            for (auto& c : choices)
+            {
+                const auto label = juce::String (c.samples) + " samples  (" + juce::String (c.samples * 1000.0 / juce::jmax (1.0, rate), 1) + " ms)";
+                sizes.addItem (label, c.available, c.current, [samples = c.samples] { applyBufferSize (samples); });
+            }
+
+            m.addSubMenu ("Buffer Size", sizes, ! choices.empty());
+            add ({ CommandIDs::reconnectAudioDevice });
+
+            // What the driver reports for the open device (PipeWire: the latency of the ports). Not a measurement:
+            // converters and cables aren't in it unless the driver counts them.
+            if (auto* device = adm.getCurrentAudioDevice())
+            {
+                const int in = device->getInputLatencyInSamples(), out = device->getOutputLatencyInSamples();
+
+                m.addSeparator();
+                m.addSectionHeader ("Latency reported by the device");
+                m.addItem ("Input:  " + AudioDeviceSetup::latencyText (in, rate), false, false, std::function<void()>());
+                m.addItem ("Output:  " + AudioDeviceSetup::latencyText (out, rate), false, false, std::function<void()>());
+                m.addItem ("Round trip:  " + AudioDeviceSetup::latencyText (in > 0 && out > 0 ? in + out : 0, rate), false, false, std::function<void()>());
+            }
+        }
+        else if (index == 6)
         {
             add ({ CommandIDs::showPluginManager, 0, CommandIDs::openPluginFromFile, 0, CommandIDs::checkPluginUpdates });
         }

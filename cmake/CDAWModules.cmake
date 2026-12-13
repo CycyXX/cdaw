@@ -35,8 +35,6 @@ target_compile_definitions(cdaw_modules
         JUCE_PLUGINHOST_AU=0
         JUCE_PLUGINHOST_LADSPA=0
         JUCE_PLUGINHOST_LV2=0
-        JUCE_ASIO=1
-        JUCE_WASAPI=1
         JUCE_DIRECTSOUND=0
         JUCE_USE_FLAC=1
         JUCE_USE_OGGVORBIS=1
@@ -57,10 +55,23 @@ target_include_directories(cdaw_modules
     INTERFACE
         $<TARGET_PROPERTY:cdaw_modules,INCLUDE_DIRECTORIES>)
 
+# Audio back ends per platform. Windows: ASIO (low latency, hardware drivers) and WASAPI. Linux: JACK
+# (what PipeWire's JACK layer speaks, the low-latency route) and ALSA. macOS needs nothing: CoreAudio is
+# always on. The device order CDAW tries is in Source/Engine/AudioDeviceSetup.cpp.
+if(WIN32)
+    target_compile_definitions(cdaw_modules PUBLIC JUCE_ASIO=1 JUCE_WASAPI=1)
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    target_compile_definitions(cdaw_modules PUBLIC JUCE_ALSA=1 JUCE_JACK=1 JUCE_JACK_CLIENT_NAME="CDAW")
+endif()
+
 if(MSVC)
     target_compile_options(cdaw_modules PRIVATE /bigobj /utf-8 /MP1 /W0)
-    set_target_properties(cdaw_modules PROPERTIES JOB_POOL_COMPILE heavy)
+else()
+    # JUCE and Tracktion are compiled as they are: their warnings aren't ours to fix.
+    target_compile_options(cdaw_modules PRIVATE -w)
 endif()
+# Tracktion's module translation units are huge and use a lot of RAM: cap their parallelism.
+set_target_properties(cdaw_modules PROPERTIES JOB_POOL_COMPILE heavy)
 
 set_target_properties(cdaw_modules PROPERTIES FOLDER "ThirdParty")
 
@@ -73,5 +84,7 @@ function(cdaw_apply_compile_options target)
             /wd4244  # conversion, possible loss of data (juce-style float/int code)
             /wd4267  # size_t conversion
             /wd4458) # declaration hides class member
+    else()
+        target_compile_options(${target} PRIVATE -Wall -Wextra -Wno-unused-parameter -Wno-sign-compare)
     endif()
 endfunction()

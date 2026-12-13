@@ -72,6 +72,8 @@ namespace cdaw::test
             }
 
             recordingOverAudio();
+            discardingARecording();
+            trimmingAPiece();
             recordingOverMidi();
             takeHousekeeping();
             missingTakeFiles();
@@ -227,6 +229,193 @@ namespace cdaw::test
                 um.redo();
                 expectEquals (t2->getClips().size(), 3);
                 expectEquals (CompOps::getActiveTake (*clipAt (*t2, 3.0)), 1);
+            }
+        }
+
+        void discardingARecording()
+        {
+            auto& engine = getEngine();
+            auto old = writeSineFile ("disc_old", 8.0, 0.1f);
+            auto mid = writeSineFile ("disc_mid", 4.0, 0.3f);
+            auto top = writeSineFile ("disc_top", 4.0, 0.6f);
+            auto shortOld = writeSineFile ("disc_short", 4.0, 0.1f);
+            auto longNew = writeSineFile ("disc_long", 6.0, 0.6f);
+
+            // A finished recording: what absorbRecording says about it is what the session remembers.
+            auto record = [] (te::AudioTrack& t, const juce::File& file, double start, double seconds, int& firstRow)
+            {
+                auto c = t.insertWaveClip (file.getFileNameWithoutExtension(), file, { { at (start), te::TimeDuration::fromSeconds (seconds) }, {} }, false);
+                firstRow = CompOps::absorbRecording (*c);
+                return c;
+            };
+
+            beginTest ("Discarding a recording made over a clip plays the old clip again, whole");
+            {
+                auto edit = te::test_utilities::createTestEdit (engine, 1);
+                auto track = te::getAudioTracks (*edit)[0];
+                auto& um = edit->getUndoManager();
+                int firstRow = -1;
+                record (*track, old, 0.0, 8.0, firstRow);
+                expectEquals (firstRow, 0, "Nothing underneath: all the lanes are the recording's");
+                expect (! CompOps::discardRecording (*track->getClips()[0], firstRow), "Nothing to fall back to: a plain delete");
+
+                auto rec = record (*track, mid, 2.0, 4.0, firstRow);
+                expectEquals (firstRow, 1);
+                expectEquals (track->getClips().size(), 3);
+                expect (! CompOps::discardRecording (*clipAt (*track, 1.0), firstRow), "The old pieces aren't the recording");
+
+                um.beginNewTransaction();
+                expect (CompOps::discardRecording (*rec, firstRow));
+                expectEquals (track->getClips().size(), 1, "The old clip is whole again");
+                expect (! CompOps::hasTakes (*track->getClips()[0]), "The recording's take is forgotten");
+                expectWithinAbsoluteError (track->getClips()[0]->getPosition().getLength().inSeconds(), 8.0, 1.0e-6);
+
+                auto out = te::test_utilities::renderToAudioBuffer (*edit);
+                auto peak = [&] (double a, double b)
+                {
+                    auto s = (int) (a * out.sampleRate);
+                    return out.buffer.getMagnitude (0, s, (int) (b * out.sampleRate) - s);
+                };
+                expectWithinAbsoluteError (peak (3.0, 5.0), 0.1f, 0.02f);
+
+                um.undo();
+                expectEquals (track->getClips().size(), 3, "Undo puts the recording back");
+                expectEquals (CompOps::getActiveTake (*clipAt (*track, 3.0)), 1);
+            }
+
+            beginTest ("Discarding a longer recording keeps the old material where it was, and removes the rest");
+            {
+                auto edit = te::test_utilities::createTestEdit (engine, 1);
+                auto track = te::getAudioTracks (*edit)[0];
+                int firstRow = -1;
+                record (*track, shortOld, 0.0, 4.0, firstRow);
+                auto rec = record (*track, longNew, 2.0, 6.0, firstRow);
+                expectEquals (firstRow, 1);
+
+                expect (CompOps::discardRecording (*rec, firstRow));
+                expectEquals (track->getClips().size(), 1);
+                expectWithinAbsoluteError (track->getClips()[0]->getPosition().getStart().inSeconds(), 0.0, 1.0e-6);
+                expectWithinAbsoluteError (track->getClips()[0]->getPosition().getEnd().inSeconds(), 4.0, 1.0e-3);
+                expect (! CompOps::hasTakes (*track->getClips()[0]));
+            }
+
+            beginTest ("Discarding the third pass falls back to the second and keeps the first as a take");
+            {
+                auto edit = te::test_utilities::createTestEdit (engine, 1);
+                auto track = te::getAudioTracks (*edit)[0];
+                int firstRow = -1;
+                record (*track, old, 0.0, 8.0, firstRow);
+                record (*track, mid, 2.0, 4.0, firstRow);
+                auto rec = record (*track, top, 2.0, 4.0, firstRow);
+                expectEquals (firstRow, 2);
+                expectEquals (CompOps::getActiveTake (*rec), 2);
+                expectEquals (CompOps::getComp (*rec).size(), 3, "The comp is found in time order, though the recording is last in the track's list");
+
+                expect (CompOps::discardRecording (*rec, firstRow));
+                expectEquals (CompOps::getMaxTakesOnTrack (*track), 2, "The first and second pass stay");
+                expectEquals (CompOps::getActiveTake (*clipAt (*track, 3.0)), 1, "The second pass plays again");
+                expectEquals (CompOps::getActiveTake (*clipAt (*track, 1.0)), 0);
+
+                auto out = te::test_utilities::renderToAudioBuffer (*edit);
+                auto s = (int) (3.0 * out.sampleRate);
+                expectWithinAbsoluteError (out.buffer.getMagnitude (0, s, (int) (2.0 * out.sampleRate)), 0.3f, 0.03f);
+            }
+        }
+
+        void trimmingAPiece()
+        {
+            auto& engine = getEngine();
+            auto old = writeSineFile ("trim_old", 8.0, 0.1f);
+            auto mid = writeSineFile ("trim_mid", 4.0, 0.3f);
+            auto shortOld = writeSineFile ("trim_short", 4.0, 0.1f);
+            auto longNew = writeSineFile ("trim_long", 6.0, 0.6f);
+
+            auto setUp = [&] (te::Edit& edit, te::AudioTrack& track, const juce::File& under, double underLength, const juce::File& over, double overStart, double overLength)
+            {
+                juce::ignoreUnused (edit);
+                auto c = track.insertWaveClip ("under", under, { { at (0.0), te::TimeDuration::fromSeconds (underLength) }, {} }, false);
+                CompOps::absorbRecording (*c);
+                auto r = track.insertWaveClip ("over", over, { { at (overStart), te::TimeDuration::fromSeconds (overLength) }, {} }, false);
+                CompOps::absorbRecording (*r);
+                return r;
+            };
+
+            auto peak = [] (te::Edit& e, double a, double b)
+            {
+                auto out = te::test_utilities::renderToAudioBuffer (e);
+                auto s0 = (int) (a * out.sampleRate);
+                return out.buffer.getMagnitude (0, s0, (int) (b * out.sampleRate) - s0);
+            };
+
+            beginTest ("Trimming the end of a piece reveals the take underneath");
+            {
+                auto edit = te::test_utilities::createTestEdit (engine, 1);
+                auto track = te::getAudioTracks (*edit)[0];
+                auto rec = setUp (*edit, *track, old, 8.0, mid, 2.0, 4.0);
+                expectEquals (track->getClips().size(), 3);
+
+                auto before = rec->getEditTimeRange();
+                ClipOps::trimEnd (*rec, at (4.0));
+                auto result = CompOps::revealAfterTrim (*rec, before);
+
+                expect (result == rec, "The trimmed clip is still the one that was trimmed");
+                expectEquals (track->getClips().size(), 3, "The old take joins the piece after it");
+                expectEquals (CompOps::getActiveTake (*clipAt (*track, 5.0)), 0);
+                expectEquals (CompOps::getActiveTake (*clipAt (*track, 3.0)), 1);
+                expectWithinAbsoluteError (clipAt (*track, 5.0)->getPosition().getStart().inSeconds(), 4.0, 1.0e-3);
+                expectWithinAbsoluteError (clipAt (*track, 5.0)->getPosition().getEnd().inSeconds(), 8.0, 1.0e-3);
+                expectWithinAbsoluteError (peak (*edit, 4.5, 5.5), 0.1f, 0.02f);
+                expectWithinAbsoluteError (peak (*edit, 2.5, 3.5), 0.3f, 0.03f);
+            }
+
+            beginTest ("Trimming the start of a piece reveals the take underneath");
+            {
+                auto edit = te::test_utilities::createTestEdit (engine, 1);
+                auto track = te::getAudioTracks (*edit)[0];
+                auto rec = setUp (*edit, *track, old, 8.0, mid, 2.0, 4.0);
+
+                auto before = rec->getEditTimeRange();
+                ClipOps::trimStart (*rec, at (4.0));
+                auto result = CompOps::revealAfterTrim (*rec, before);
+
+                expect (result != nullptr && result == clipAt (*track, 5.0), "The trimmed piece is what's returned");
+                expectEquals (CompOps::getActiveTake (*clipAt (*track, 5.0)), 1);
+                expectEquals (CompOps::getActiveTake (*clipAt (*track, 3.0)), 0);
+                expectWithinAbsoluteError (clipAt (*track, 3.0)->getPosition().getEnd().inSeconds(), 4.0, 1.0e-3);
+                expectWithinAbsoluteError (peak (*edit, 2.5, 3.5), 0.1f, 0.02f);
+                expectWithinAbsoluteError (peak (*edit, 4.5, 5.5), 0.3f, 0.03f);
+            }
+
+            beginTest ("Where the take underneath has no material, the freed time stays empty");
+            {
+                auto edit = te::test_utilities::createTestEdit (engine, 1);
+                auto track = te::getAudioTracks (*edit)[0];
+                auto rec = setUp (*edit, *track, shortOld, 4.0, longNew, 2.0, 6.0);
+
+                auto before = rec->getEditTimeRange();
+                ClipOps::trimEnd (*rec, at (6.0));
+                CompOps::revealAfterTrim (*rec, before);
+                expect (clipAt (*track, 7.0) == nullptr, "Nothing underneath after 4 s");
+                expectEquals (CompOps::getActiveTake (*clipAt (*track, 5.0)), 1);
+
+                // Cut back into the stretch the old take covers: it shows from there to where it ends.
+                before = rec->getEditTimeRange();
+                ClipOps::trimEnd (*rec, at (3.0));
+                CompOps::revealAfterTrim (*rec, before);
+                expectEquals (CompOps::getActiveTake (*clipAt (*track, 3.5)), 0);
+                expect (clipAt (*track, 4.5) == nullptr);
+                expect (clipAt (*track, 2.5) != nullptr);
+            }
+
+            beginTest ("A clip without takes is trimmed as before");
+            {
+                auto edit = te::test_utilities::createTestEdit (engine, 1);
+                auto track = te::getAudioTracks (*edit)[0];
+                auto c = track->insertWaveClip ("plain", old, { { at (0.0), te::TimeDuration::fromSeconds (8.0) }, {} }, false);
+                auto before = c->getEditTimeRange();
+                ClipOps::trimEnd (*c, at (4.0));
+                expect (CompOps::revealAfterTrim (*c, before) == c);
+                expectEquals (track->getClips().size(), 1);
             }
         }
 

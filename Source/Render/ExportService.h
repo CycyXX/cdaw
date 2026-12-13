@@ -28,6 +28,9 @@ namespace cdaw
 
         juce::String getExtension (Format);
         bool isFormatAvailable (te::Engine&, Format);
+
+        /** What to do to get MP3 export when it isn't available (LAME isn't bundled). */
+        juce::String getMp3Hint();
         te::TimeRange getRenderRange (te::Edit&, const Options&);
 
         /** Builds render parameters for the whole mix (tracks empty) or specific tracks (stems). A

@@ -66,7 +66,8 @@ namespace cdaw::test
             beginTest ("Finds the source folder from the published or the built exe, and nothing elsewhere");
             {
                 plugins.createDirectory();
-                source.getChildFile ("Update-Plugins.bat").replaceWithText ("rem");
+                source.getChildFile ("scripts").createDirectory();
+                source.getChildFile ("scripts/update-plugins.cmake").replaceWithText ("# marks the source folder");
 
                 auto published = source.getChildFile ("dist/CDAW/CDAW.exe");
                 auto built = source.getChildFile ("build/ninja-msvc-relwithdebinfo/Source/CDAW_artefacts/RelWithDebInfo/CDAW.exe");
@@ -79,17 +80,20 @@ namespace cdaw::test
                 expect (remove (plugins));
             }
 
-           #if JUCE_WINDOWS
             beginTest ("A command that doesn't finish in time is stopped");
             {
+               #if JUCE_WINDOWS
+                const juce::StringArray slow { "cmd", "/c", "ping", "-n", "30", "127.0.0.1" };
+               #else
+                const juce::StringArray slow { "sleep", "30" };
+               #endif
                 auto started = juce::Time::getMillisecondCounter();
-                auto result = PluginUpdates::run ({ "cmd", "/c", "ping", "-n", "30", "127.0.0.1" }, 1000);
+                auto result = PluginUpdates::run (slow, 1000);
 
                 expect (result.timedOut);
                 expect (! result.ok);
                 expectLessThan ((int) (juce::Time::getMillisecondCounter() - started), 10000);
             }
-           #endif
 
             auto github = root.getChildFile ("github-cdaw-plugins");
             github.createDirectory();
@@ -137,7 +141,7 @@ namespace cdaw::test
 
             beginTest ("What counts is the commit CDAW was compiled with, not where its copy has moved since");
             {
-                // Update-Plugins.bat moves the copy before building: if that build failed, the CDAW that's
+                // The update script moves the copy before building: if that build failed, the CDAW that's
                 // running is still the old one.
                 expect (git (plugins, { "checkout", "--quiet", "--detach", "FETCH_HEAD" }).ok);
                 expectState (PluginUpdates::check (source, {}), State::upToDate);
@@ -177,11 +181,12 @@ namespace cdaw::test
 
             beginTest ("A shallow copy whose commit isn't connected to main's history still finds the update");
             {
-                // As scripts\bootstrap.ps1 leaves it: CDAW's commit and main's, each without its history.
+                // As scripts/bootstrap.cmake leaves it: CDAW's commit and main's, each without its history.
                 expect (remove (plugins));
                 expect (git (github, { "config", "uploadpack.allowAnySHA1InWant", "true" }).ok);
 
-                auto url = "file:///" + github.getFullPathName().replaceCharacter ('\\', '/');
+                auto path = github.getFullPathName().replaceCharacter ('\\', '/');
+                auto url = "file://" + (path.startsWithChar ('/') ? path : "/" + path);
                 expect (git (source, { "clone", "--quiet", "--depth", "1", url, plugins.getFullPathName() }).ok);
                 expect (git (plugins, { "fetch", "--quiet", "--depth", "1", "origin", first }).ok);
                 expect (git (plugins, { "checkout", "--quiet", "--detach", first }).ok);

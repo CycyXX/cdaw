@@ -4,7 +4,7 @@
 
 namespace cdaw
 {
-    /** CDAW's own preferences, stored at %APPDATA%\CDAW\CDAW.settings.
+    /** CDAW's own preferences, stored in CDAW.settings in the settings folder (AppSettings::getSettingsFolder).
         Engine-level settings (audio device, plugin list) live in Tracktion's Settings.xml. */
     class AppSettings
     {
@@ -14,7 +14,10 @@ namespace cdaw
         juce::PropertiesFile& props();
         void saveIfNeeded();
 
-        static juce::File getSettingsFolder();   // %APPDATA%\CDAW
+        static juce::File getSettingsFolder();   // %APPDATA%\CDAW on Windows, ~/.config/CDAW on Linux, ~/Library/Application Support/CDAW on macOS
+        /** Where VST3 plugins are usually installed: the folder the file chooser and the plugin
+            scan hint start in. */
+        static juce::File getDefaultVst3Folder();
         static juce::File getLogsFolder();
         static juce::File getCrashFolder();
         static juce::File getUserDrumMapsFolder();

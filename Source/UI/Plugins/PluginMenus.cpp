@@ -1,6 +1,7 @@
 #include "PluginMenus.h"
 #include "Shared/LookAndFeel/Palette.h"
 #include "../../App/AppSettings.h"
+#include "../../Model/MixerOps.h"
 #include "../../Model/TrackOps.h"
 #include "../../Plugins/BuiltInPlugins.h"
 #include "../../Plugins/DelayPlugin.h"
@@ -77,7 +78,7 @@ namespace cdaw::PluginMenus
             std::sort (sorted.begin(), sorted.end(), [] (const auto& a, const auto& b) { return a.name.compareIgnoreCase (b.name) < 0; });
 
             for (auto& d : sorted)
-                sub.addItem (d.name + (d.isInstrument && kind == Kind::all ? "  (instrument)" : ""), [onChosen, d] { onChosen (d); });
+                sub.addItem (d.name, [onChosen, d] { onChosen (d); });
 
             menu.addSubMenu (vendor, sub);
         }
@@ -85,18 +86,8 @@ namespace cdaw::PluginMenus
         menu.addSeparator();
         juce::PopupMenu builtIn;
 
-        if (kind != Kind::instruments)
-            for (auto& d : getBuiltInEffects())
-                builtIn.addItem (d.name, [onChosen, d] { onChosen (d); });
-
-        if (kind != Kind::effects)
-        {
-            if (builtIn.getNumItems() > 0)
-                builtIn.addSeparator();
-
-            for (auto& d : getBuiltInInstruments())
-                builtIn.addItem (d.name, [onChosen, d] { onChosen (d); });
-        }
+        for (auto& d : kind == Kind::effects ? getBuiltInEffects() : getBuiltInInstruments())
+            builtIn.addItem (d.name, [onChosen, d] { onChosen (d); });
 
         menu.addSubMenu ("CDAW built-in", builtIn);
         return menu;
@@ -130,10 +121,8 @@ namespace cdaw::PluginMenus
         te::Track::Ptr owner = list.getOwnerTrack();
         auto* listPtr = &list;
         auto& editRef = list.getEdit();
-        // Instruments only make sense on instrument tracks: a synth replaces the track's audio with what it
-        // plays from MIDI, so on an audio track it just goes silent.
-        const bool instrumentTrack = owner != nullptr && TrackOps::getKind (*owner) == TrackKind::instrument;
-        auto menu = createMenu (editRef.engine, instrumentTrack ? Kind::all : Kind::effects,
+        // Effects only: instruments have their own slot (createInstrumentMenu).
+        auto menu = createMenu (editRef.engine, Kind::effects,
                                 [owner, listPtr, index, &editRef] (const juce::PluginDescription& desc)
         {
             auto& edit = editRef;
@@ -169,6 +158,29 @@ namespace cdaw::PluginMenus
                                               : juce::PopupMenu::Options());
     }
 
+    juce::PopupMenu createInstrumentMenu (te::PluginList& list)
+    {
+        // Keep the owning track alive while the menu is open.
+        te::Track::Ptr owner = list.getOwnerTrack();
+        auto* listPtr = &list;
+        auto& editRef = list.getEdit();
+
+        return createMenu (editRef.engine, Kind::instruments, [owner, listPtr, &editRef] (const juce::PluginDescription& desc)
+        {
+            editRef.getUndoManager().beginNewTransaction ("Set instrument " + desc.name);
+
+            if (auto p = createPlugin (editRef, desc))
+            {
+                MixerOps::setInstrument (*listPtr, p);
+                p->showWindowExplicitly();
+            }
+            else
+            {
+                editRef.engine.getUIBehaviour().showWarningMessage ("Could not load " + desc.name);
+            }
+        });
+    }
+
     //==============================================================================
     namespace
     {
@@ -183,7 +195,7 @@ namespace cdaw::PluginMenus
             {
                 info.setText ("Plugins are scanned in a separate process, so a crashing plugin cannot take CDAW down. "
                               "Use Options > \"Scan for new or updated VST3 plug-ins\". Default folder: "
-                              "C:\\Program Files\\Common Files\\VST3", juce::dontSendNotification);
+                              + AppSettings::getDefaultVst3Folder().getFullPathName(), juce::dontSendNotification);
                 info.setColour (juce::Label::textColourId, Palette::textDim);
                 addAndMakeVisible (info);
                 addAndMakeVisible (list);

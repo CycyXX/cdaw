@@ -7,38 +7,77 @@
       "hidden": true,
       "generator": "Ninja",
       "binaryDir": "${sourceDir}/build/${presetName}",
+      "cacheVariables": { "CMAKE_EXPORT_COMPILE_COMMANDS": "ON" }
+    },
+    {
+      "name": "base-msvc",
+      "hidden": true,
+      "inherits": "base",
       "architecture": { "value": "x64", "strategy": "external" },
       "toolset": { "value": "host=x64", "strategy": "external" },
       "cacheVariables": {
         "CMAKE_C_COMPILER": "cl",
-        "CMAKE_CXX_COMPILER": "cl",
-        "CMAKE_EXPORT_COMPILE_COMMANDS": "ON"
+        "CMAKE_CXX_COMPILER": "cl"
       },
       "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Windows" }
     },
     {
+      "name": "base-linux",
+      "hidden": true,
+      "inherits": "base",
+      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Linux" }
+    },
+    {
       "name": "ninja-msvc-debug",
       "displayName": "MSVC Debug",
-      "inherits": "base",
+      "inherits": "base-msvc",
       "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" }
     },
     {
       "name": "ninja-msvc-relwithdebinfo",
       "displayName": "MSVC RelWithDebInfo (daily)",
-      "inherits": "base",
+      "inherits": "base-msvc",
       "cacheVariables": { "CMAKE_BUILD_TYPE": "RelWithDebInfo" }
     },
     {
       "name": "ninja-msvc-release",
       "displayName": "MSVC Release",
-      "inherits": "base",
+      "inherits": "base-msvc",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
+    },
+    {
+      "name": "linux-debug",
+      "displayName": "Linux Debug",
+      "inherits": "base-linux",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" }
+    },
+    {
+      "name": "linux-relwithdebinfo",
+      "displayName": "Linux RelWithDebInfo (daily)",
+      "inherits": "base-linux",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "RelWithDebInfo" }
+    },
+    {
+      "name": "linux-release",
+      "displayName": "Linux Release",
+      "inherits": "base-linux",
       "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
     },
     {
       "name": "ci",
-      "displayName": "CI (needs sccache)",
+      "displayName": "CI, Windows (needs sccache)",
       "description": "GitHub's build: Release has the shipping build's optimisation without its debug info, which would overflow the cache.",
-      "inherits": "base",
+      "inherits": "base-msvc",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "CMAKE_C_COMPILER_LAUNCHER": "sccache",
+        "CMAKE_CXX_COMPILER_LAUNCHER": "sccache"
+      }
+    },
+    {
+      "name": "ci-linux",
+      "displayName": "CI, Linux (needs sccache)",
+      "inherits": "base-linux",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
         "CMAKE_C_COMPILER_LAUNCHER": "sccache",
@@ -50,11 +89,19 @@
     { "name": "ninja-msvc-debug", "configurePreset": "ninja-msvc-debug" },
     { "name": "ninja-msvc-relwithdebinfo", "configurePreset": "ninja-msvc-relwithdebinfo" },
     { "name": "ninja-msvc-release", "configurePreset": "ninja-msvc-release" },
-    { "name": "ci", "configurePreset": "ci", "jobs": 4 }
+    { "name": "linux-debug", "configurePreset": "linux-debug" },
+    { "name": "linux-relwithdebinfo", "configurePreset": "linux-relwithdebinfo" },
+    { "name": "linux-release", "configurePreset": "linux-release" },
+    { "name": "ci", "configurePreset": "ci", "jobs": 4 },
+    { "name": "ci-linux", "configurePreset": "ci-linux", "jobs": 4 }
   ],
   "testPresets": [
     { "name": "ninja-msvc-debug", "configurePreset": "ninja-msvc-debug", "output": { "outputOnFailure": true } },
     { "name": "ninja-msvc-relwithdebinfo", "configurePreset": "ninja-msvc-relwithdebinfo", "output": { "outputOnFailure": true } },
-    { "name": "ninja-msvc-release", "configurePreset": "ninja-msvc-release", "output": { "outputOnFailure": true } }
+    { "name": "ninja-msvc-release", "configurePreset": "ninja-msvc-release", "output": { "outputOnFailure": true } },
+    { "name": "linux-debug", "configurePreset": "linux-debug", "output": { "outputOnFailure": true } },
+    { "name": "linux-relwithdebinfo", "configurePreset": "linux-relwithdebinfo", "output": { "outputOnFailure": true } },
+    { "name": "linux-release", "configurePreset": "linux-release", "output": { "outputOnFailure": true } },
+    { "name": "ci-linux", "configurePreset": "ci-linux", "output": { "outputOnFailure": true } }
   ]
 }

@@ -15,7 +15,7 @@ namespace cdaw
         static DrumMap parse (const juce::String& name, const juce::String& text);
     };
 
-    /** Maps from <exe>/DrumMaps (bundled) and %APPDATA%/CDAW/DrumMaps (user, wins on name clash). */
+    /** Maps from <exe>/DrumMaps (bundled) and the settings folder's DrumMaps (user, wins on name clash). */
     namespace DrumMapLibrary
     {
         juce::Array<DrumMap> getAll();

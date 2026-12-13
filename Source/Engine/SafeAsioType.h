@@ -29,7 +29,8 @@ namespace cdaw
         std::unique_ptr<Forwarder> forwarder;
     };
 
-    /** Registers CDAW's audio device types (filtered ASIO + Windows Audio) on the engine's
-        AudioDeviceManager. Must run before the device manager is initialised. */
+    /** Registers CDAW's audio device types on the engine's AudioDeviceManager: filtered ASIO and
+        Windows Audio on Windows, ALSA and JACK on Linux, CoreAudio on macOS. Must run before the
+        device manager is initialised. */
     void registerAudioDeviceTypes (juce::AudioDeviceManager&);
 }

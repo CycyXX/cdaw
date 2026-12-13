@@ -7,7 +7,13 @@ namespace cdaw
         juce::PropertiesFile::Options options;
         options.applicationName     = "CDAW";
         options.filenameSuffix      = ".settings";
-        options.folderName          = "CDAW";
+       #if JUCE_LINUX
+    // JUCE puts the folder straight under $HOME on Linux; keep it beside the
+    // rest of CDAW's data in ~/.config/CDAW.
+    options.folderName          = ".config/CDAW";
+   #else
+    options.folderName          = "CDAW";
+   #endif
         options.osxLibrarySubFolder = "Application Support";
         options.storageFormat       = juce::PropertiesFile::storeAsXML;
         options.millisecondsBeforeSaving = 2000;
@@ -29,6 +35,22 @@ namespace cdaw
         auto f = juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory).getChildFile ("CDAW");
         f.createDirectory();
         return f;
+    }
+
+    juce::File AppSettings::getDefaultVst3Folder()
+    {
+       #if JUCE_WINDOWS
+        return juce::File::getSpecialLocation (juce::File::globalApplicationsDirectory).getChildFile ("Common Files\\VST3");
+       #else
+        // JUCE knows the usual folders of each system (and honours VST3_PATH): the first that exists.
+        auto paths = juce::VST3PluginFormat().getDefaultLocationsToSearch();
+
+        for (int i = 0; i < paths.getNumPaths(); ++i)
+            if (paths[i].isDirectory())
+                return paths[i];
+
+        return paths.getNumPaths() > 0 ? paths[0] : juce::File::getSpecialLocation (juce::File::userHomeDirectory);
+       #endif
     }
 
     juce::File AppSettings::getLogsFolder()

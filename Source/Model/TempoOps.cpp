@@ -145,6 +145,58 @@ namespace cdaw::TempoOps
         return ts.toTime (beats);
     }
 
+    namespace
+    {
+        double beatsPerBarAt (te::Edit& edit, te::TimePosition t)
+        {
+            auto& sig = edit.tempoSequence.getTimeSigAt (t);
+            return juce::jmax (1, sig.numerator.get()) * 4.0 / juce::jmax (1, sig.denominator.get());
+        }
+    }
+
+    juce::String formatLength (te::Edit& edit, te::TimePosition start, te::TimeDuration length)
+    {
+        const auto& ts = edit.tempoSequence;
+        const auto from = ts.toBeats (start);
+        const double beats = juce::jmax (0.0, (ts.toBeats (start + length) - from).inBeats());
+        const double perBar = beatsPerBarAt (edit, start);
+
+        int bars = (int) (beats / perBar + 1.0e-9);
+        double rest = beats - bars * perBar;
+        int whole = (int) (rest + 1.0e-9);
+        int ticks = (int) std::round ((rest - whole) * 960.0);
+
+        if (ticks >= 960) { ticks -= 960; ++whole; }
+        if (whole >= perBar - 1.0e-9) { whole = 0; ++bars; ticks = 0; }
+
+        return juce::String (bars) + "." + juce::String (whole) + "." + juce::String (ticks).paddedLeft ('0', 3);
+    }
+
+    std::optional<te::TimeDuration> parseLength (te::Edit& edit, te::TimePosition start, const juce::String& text)
+    {
+        const auto s = text.trim();
+        if (s.isEmpty())
+            return std::nullopt;
+
+        juce::StringArray parts;
+        parts.addTokens (s, ".", {});
+        if (parts.size() > 3)
+            return std::nullopt;
+        for (auto& p : parts)
+            if (p.isEmpty() || ! p.containsOnly ("0123456789"))
+                return std::nullopt;
+
+        const int ticks = parts.size() > 2 ? parts[2].getIntValue() : 0;
+        if (ticks >= 960)
+            return std::nullopt;
+
+        const double beats = parts[0].getIntValue() * beatsPerBarAt (edit, start)
+                             + (parts.size() > 1 ? parts[1].getIntValue() : 0) + ticks / 960.0;
+
+        const auto& ts = edit.tempoSequence;
+        return ts.toTime (ts.toBeats (start) + te::BeatDuration::fromBeats (beats)) - start;
+    }
+
     juce::String formatTime (te::TimePosition t)
     {
         const double seconds = juce::jmax (0.0, t.inSeconds());

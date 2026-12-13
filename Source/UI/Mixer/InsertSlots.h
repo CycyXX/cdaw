@@ -6,15 +6,20 @@
 namespace cdaw
 {
     /** List of a track's insert plugins: power, name (opens the editor), latency, remove,
-        plus an empty slot to add one. Used by the inspector and the mixer strips. */
+        plus an empty slot to add one. Used by the inspector and the mixer strips.
+
+        An instrument track has two of these: `instrument` is a single slot for its instrument,
+        with a button to choose another, and `inserts` lists everything else. */
     class InsertSlots : public juce::Component,
                         private juce::ValueTree::Listener,
                         private FlaggedAsyncUpdater,
                         private juce::Timer
     {
     public:
-        InsertSlots (te::Track::Ptr, bool compact);
-        InsertSlots (te::PluginList&, bool compact);   // e.g. the master plugin list
+        enum class Part { inserts, instrument };
+
+        InsertSlots (te::Track::Ptr, bool compact, Part = Part::inserts);
+        InsertSlots (te::PluginList&, bool compact, Part = Part::inserts);   // e.g. the master plugin list
         ~InsertSlots() override;
 
         void resized() override;
@@ -35,6 +40,10 @@ namespace cdaw
         void dragRow (Row&, float y);
         void dropRow (Row&);
 
+        /** The list's inserts in order, including an instrument shown in its own slot. */
+        juce::Array<te::Plugin*> allInserts() const;
+        void showInstrumentMenu (juce::Component& target);
+
         void rebuild();
         void handleAsyncUpdate() override;
         void timerCallback() override;
@@ -51,8 +60,10 @@ namespace cdaw
         te::Track::Ptr track;
         te::PluginList& list;
         bool compact;
+        Part part;
+        bool instrumentTrack;
         juce::OwnedArray<Row> rows;
-        juce::TextButton addButton { "+ Insert" };
+        juce::TextButton addButton;
         bool needsRebuild = false, needsRowUpdate = false;
         Row* dragging = nullptr;
         int dropSlot = -1;

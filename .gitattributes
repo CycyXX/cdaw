@@ -3,3 +3,7 @@
 *.png binary
 *.ico binary
 *.mid binary
+*.sh text eol=lf
+*.bat text eol=crlf
+*.ps1 text eol=crlf
+*.cmake text eol=lf

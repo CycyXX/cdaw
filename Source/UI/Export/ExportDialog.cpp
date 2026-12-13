@@ -64,7 +64,7 @@ namespace cdaw
         formatBox.addItem ("WAV", 1);
         formatBox.addItem ("FLAC", 2);
         formatBox.addItem ("OGG Vorbis", 3);
-        formatBox.addItem (isFormatAvailable (engine, Format::mp3) ? "MP3" : "MP3 (put libmp3lame.dll next to CDAW.exe)", 4);
+        formatBox.addItem (isFormatAvailable (engine, Format::mp3) ? "MP3" : "MP3 (" + getMp3Hint() + ")", 4);
         formatBox.setItemEnabled (4, isFormatAvailable (engine, Format::mp3));
         formatBox.setSelectedId (1);
 

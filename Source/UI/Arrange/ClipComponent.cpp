@@ -701,7 +701,9 @@ namespace cdaw
             if (! sm.isSelected (clip.get()))
                 GroupEdit::selectClip (sm, *clip, false);
 
-            host.showClipMenu (*clip);
+            // A quick click opens the menu (on release); holding the button shows the tool palette.
+            te::Clip::Ptr held = clip;
+            host.beginRightPress (e.getEventRelativeTo (&host.asComponent()), [h = &host, held] { h->showClipMenu (*held); });
             return;
         }
 
@@ -765,7 +767,7 @@ namespace cdaw
         for (auto c : GroupEdit::getLinkedClips (*clip))
         {
             auto* ac = dynamic_cast<te::AudioClipBase*> (c);
-            linkedClips.push_back ({ c, ac != nullptr ? ac->getGainDB() : 0.0f, c->getPosition().getOffset() });
+            linkedClips.push_back ({ c, ac != nullptr ? ac->getGainDB() : 0.0f, c->getPosition().getOffset(), c->getEditTimeRange() });
         }
 
         const char* undoName = "Edit clip";
@@ -792,7 +794,13 @@ namespace cdaw
 
     void ClipComponent::mouseDrag (const juce::MouseEvent& e)
     {
-        if (e.mods.isPopupMenu() || ! e.mouseWasDraggedSinceMouseDown())
+        if (e.mods.isPopupMenu())
+        {
+            host.dragRightPress (e.getEventRelativeTo (&host.asComponent()));
+            return;
+        }
+
+        if (! e.mouseWasDraggedSinceMouseDown())
             return;
 
         auto tool = viewState.getTool();
@@ -886,6 +894,14 @@ namespace cdaw
 
     void ClipComponent::mouseUp (const juce::MouseEvent& e)
     {
+        if (e.mods.isPopupMenu())
+        {
+            host.endRightPress (e.getEventRelativeTo (&host.asComponent()));
+            linkedClips.clear();
+            dragging = false;
+            return;
+        }
+
         if (dragZone == Zone::body && ! e.mods.isPopupMenu())
         {
             auto tool = viewState.getTool();
@@ -894,9 +910,23 @@ namespace cdaw
         }
         else if (dragging && (dragZone == Zone::trimStart || dragZone == Zone::trimEnd))
         {
+            auto& sm = viewState.selectionManager;
+
             for (auto& l : linkedClips)
+            {
                 if (auto ct = l.clip->getClipTrack())
                     ClipOps::clearRangeForClip (*ct, l.clip->getEditTimeRange(), { l.clip.get() });
+
+                // Cut short: where it had takes, the freed time plays the next take instead of going silent.
+                if (auto trimmed = CompOps::revealAfterTrim (*l.clip, l.startRange); trimmed != l.clip)
+                {
+                    if (sm.isSelected (l.clip.get()))
+                    {
+                        sm.deselect (l.clip.get());
+                        sm.addToSelection (trimmed.get());
+                    }
+                }
+            }
         }
 
         linkedClips.clear();

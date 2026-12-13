@@ -4,11 +4,12 @@
 
 /** Plugins > Check for Plugin Updates: whether cdaw-plugins has changes this CDAW doesn't have yet,
     and updating to them. CDAW compiles the plugins into itself, so updating means rebuilding CDAW
-    from its source folder, with Update-Plugins.bat. A copy of CDAW without its source can't. */
+    from its source folder, with its Update-Plugins script. A copy of CDAW without its source can't. */
 namespace cdaw::PluginUpdates
 {
     /** The CDAW source folder `exe` was built or published in: the nearest folder above it with
-        Update-Plugins.bat and the plugins' submodule. None for a copy of CDAW without its source. */
+        scripts/update-plugins.cmake and the plugins' submodule. None for a copy of CDAW without its
+        source. */
     juce::File findSourceFolder (const juce::File& exe);
 
     /** The plugins' commit this CDAW was compiled with, recorded at build time. Empty if the build
@@ -39,8 +40,12 @@ namespace cdaw::PluginUpdates
         message thread. */
     Status check (const juce::File& sourceFolder, const juce::String& compiledFrom);
 
-    /** Opens a console running Update-Plugins.bat -Restart, which waits for CDAW to close, rebuilds it
-        with the latest plugins and starts it again. False if it couldn't be started. */
+    /** Update-Plugins.bat on Windows, Update-Plugins.sh elsewhere: what startUpdate runs. */
+    juce::String updateScriptName();
+
+    /** Opens a console (on Linux a terminal window) running the update script with its restart option,
+        which waits for CDAW to close, rebuilds it with the latest plugins and starts it again. False if
+        it couldn't be started. */
     bool startUpdate (const juce::File& sourceFolder);
 
     struct ProcessResult

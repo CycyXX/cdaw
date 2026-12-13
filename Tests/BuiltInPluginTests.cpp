@@ -43,12 +43,36 @@ namespace cdaw::test
             return juce::Decibels::gainToDecibels (r.buffer.getRMSLevel (0, s, e - s), -150.0f);
         }
 
-        /** Renders a sine through the track's plugins and returns the gain change in dB. */
+        /** A second of white noise (mono, fixed seed). */
+        static juce::File writeNoiseFile (const juce::String& name)
+        {
+            auto file = getTestDir().getChildFile (name + ".wav");
+            file.deleteFile();
+            juce::AudioBuffer<float> buffer (1, 48000);
+            juce::Random random (42);
+
+            for (int i = 0; i < buffer.getNumSamples(); ++i)
+                buffer.setSample (0, i, (random.nextFloat() * 2.0f - 1.0f) * 0.25f);
+
+            juce::WavAudioFormat wav;
+            if (auto out = std::unique_ptr<juce::OutputStream> (file.createOutputStream()))
+                if (auto writer = std::unique_ptr<juce::AudioFormatWriter> (wav.createWriterFor (out.get(), 48000.0, 1, 24, {}, 0)))
+                {
+                    out.release();
+                    writer->writeFromAudioSampleBuffer (buffer, 0, buffer.getNumSamples());
+                }
+
+            return file;
+        }
+
+        /** Renders a sine (or, with hz = 0, white noise) through the track's plugins and returns the
+            gain change in dB. */
         float gainThrough (te::Engine& engine, double hz, std::function<void (te::AudioTrack&)> setUp)
         {
             auto edit = te::test_utilities::createTestEdit (engine, 1);
             auto track = te::getAudioTracks (*edit)[0];
-            auto wav = writeSineFile ("eq_sine_" + juce::String ((int) hz), 1.0, 0.25f, hz);
+            auto wav = hz > 0.0 ? writeSineFile ("eq_sine_" + juce::String ((int) hz), 1.0, 0.25f, hz)
+                                : writeNoiseFile ("eq_noise");
             track->insertWaveClip ("s", wav, { secs (0.0, 1.0), {} }, false);
 
             auto dry = te::test_utilities::renderToAudioBuffer (*edit);
@@ -330,9 +354,13 @@ namespace cdaw::test
 
             beginTest ("Reverb: level, cuts, mix");
             {
-                auto wet = gainThrough (engine, 1000.0, [] (te::AudioTrack& t) { plainReverb (t); });
-                logMessage ("1 kHz tone, 100 % wet: " + juce::String (wet, 1) + " dB relative to dry");
-                expectWithinAbsoluteError (wet, -3.0f, 6.0f);
+                // Noise, not a tone: a steady tone excites single resonances of the delay network, and
+                // its level swings by about 10 dB with the frequency (-2 dB at 500 Hz, +13 dB at 800 Hz,
+                // +6 dB at 1 kHz). Noise gives the reverb's own level: about +5 dB over the dry signal at
+                // 100 % wet, early reflections off (the engine is voiced about as loud as its predecessor).
+                auto wet = gainThrough (engine, 0.0, [] (te::AudioTrack& t) { plainReverb (t); });
+                logMessage ("Noise, 100 % wet: " + juce::String (wet, 1) + " dB relative to dry");
+                expectWithinAbsoluteError (wet, 5.0f, 4.0f);
 
                 // The mix knob at 100 % is not a fully wet engine, so some dry signal remains in the
                 // output. Take out the dry part (its gain is known) and measure the reverb alone.

@@ -52,7 +52,7 @@ namespace cdaw
             context = std::make_unique<AppContext>();
 
             step ("Opening the audio device", 0.30);
-            deviceStatus = AudioDeviceSetup::ensureAsioDefault (context->engine(), context->settings);
+            deviceStatus = AudioDeviceSetup::ensureDefaultDevice (context->engine(), context->settings);
             context->deviceTracker = AudioDeviceSetup::trackPreferredDevice (context->engine(), context->settings);
             context->deviceMonitor = std::make_unique<AudioDeviceMonitor> (context->engine(), context->settings, [] (const juce::String& m)
             {
@@ -73,6 +73,12 @@ namespace cdaw
 
         void step (const juce::String& what, double progress)
         {
+            // The log says how long the step before this one took, so slow starts can be located.
+            const auto now = juce::Time::getMillisecondCounterHiRes();
+            if (lastStepAt > 0.0)
+                juce::Logger::writeToLog ("Startup:   took " + juce::String (juce::roundToInt (now - lastStepAt)) + " ms");
+            lastStepAt = now;
+
             HangWatchdog::setActivity ("Startup: " + what);
 
             if (splash != nullptr)
@@ -523,6 +529,7 @@ namespace cdaw
         std::unique_ptr<AppContext> context;
         juce::String deviceStatus;
         bool isScannerChild = false, previousSessionCrashed = false;
+        double lastStepAt = 0.0;
     };
 }
 

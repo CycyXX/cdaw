@@ -74,6 +74,6 @@ namespace cdaw
             return;
         }
 
-        juce::Slider::paint (g);
+        WheelSafeSlider::paint (g);
     }
 }

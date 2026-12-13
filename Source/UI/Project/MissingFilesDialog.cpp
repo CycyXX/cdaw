@@ -6,7 +6,8 @@ namespace cdaw
 {
     namespace
     {
-        constexpr int rowHeight = 44, margin = 14, headerHeight = 54, buttonHeight = 28;
+        constexpr int rowHeight = 44, margin = 14, headerHeight = 54, buttonHeight = 28,
+                      pluginRowHeight = 16, pluginHeadingHeight = 20;
     }
 
     MissingFilesDialog::MissingFilesDialog (ProjectSession& s) : session (s)
@@ -16,6 +17,14 @@ namespace cdaw
         list.setRowHeight (rowHeight);
         list.setColour (juce::ListBox::backgroundColourId, Palette::windowBackground);
         addAndMakeVisible (list);
+
+        pluginList.setMultiLine (true, false);
+        pluginList.setReadOnly (true);
+        pluginList.setCaretVisible (false);
+        pluginList.setFont (juce::FontOptions (12.0f));
+        pluginList.setColour (juce::TextEditor::backgroundColourId, Palette::windowBackground);
+        pluginList.setColour (juce::TextEditor::textColourId, Palette::textDim);
+        addChildComponent (pluginList);
 
         locateButton.setTooltip ("Pick the file for the selected entry. Other missing files in the same folder are found too.");
         searchButton.setTooltip ("Pick a folder; every missing file found in it (or below it) is reconnected.");
@@ -51,6 +60,10 @@ namespace cdaw
     {
         missing = MissingMedia::findMissingAudio (session.getEdit());
         missingPlugins = MissingMedia::findMissingPlugins (session.getEdit());
+
+        pluginList.setText (missingPlugins.joinIntoString ("\n"), false);
+        pluginList.setVisible (! missingPlugins.isEmpty());
+        list.setVisible (! missing.isEmpty() || missingPlugins.isEmpty());
 
         list.updateContent();
         list.repaint();
@@ -153,14 +166,24 @@ namespace cdaw
         auto buttons = r.removeFromBottom (buttonHeight);
         r.removeFromBottom (8);
 
-        if (! missingPlugins.isEmpty())
-            r.removeFromBottom (juce::jmin (missingPlugins.size(), 4) * 16 + 28);
-
         doneButton.setBounds (buttons.removeFromRight (90));
         buttons.removeFromRight (8);
         searchButton.setBounds (buttons.removeFromRight (130));
         buttons.removeFromRight (8);
         locateButton.setBounds (buttons.removeFromRight (120));
+
+        if (! missingPlugins.isEmpty())
+        {
+            // The plugins get the whole area if no audio is missing, otherwise at most half of it.
+            auto wanted = pluginHeadingHeight + missingPlugins.size() * pluginRowHeight + 10;
+            auto plugins = missing.isEmpty() ? r : r.removeFromBottom (juce::jmin (wanted, r.getHeight() / 2));
+
+            if (! missing.isEmpty())
+                r.removeFromBottom (8);
+
+            pluginHeading = plugins.removeFromTop (pluginHeadingHeight);
+            pluginList.setBounds (plugins);
+        }
 
         list.setBounds (r);
     }
@@ -189,20 +212,10 @@ namespace cdaw
 
         if (! missingPlugins.isEmpty())
         {
-            auto p = getLocalBounds().reduced (margin);
-            p.removeFromBottom (buttonHeight + 8);
-            p = p.removeFromBottom (juce::jmin (missingPlugins.size(), 4) * 16 + 28);
-
             g.setColour (Palette::meterYellow);
             g.setFont (juce::FontOptions (12.5f, juce::Font::bold));
-            g.drawText ("Plugins that could not be loaded (reinstall them, or rescan plugins):", p.removeFromTop (20), juce::Justification::centredLeft);
-
-            g.setColour (Palette::textDim);
-            g.setFont (juce::FontOptions (12.0f));
-
-            for (int i = 0; i < juce::jmin (missingPlugins.size(), 4); ++i)
-                g.drawText (missingPlugins[i] + (i == 3 && missingPlugins.size() > 4 ? "  ... and " + juce::String (missingPlugins.size() - 4) + " more" : juce::String()),
-                            p.removeFromTop (16), juce::Justification::centredLeft, true);
+            g.drawText ("Plugins that could not be loaded (reinstall them, or rescan plugins):", pluginHeading,
+                        juce::Justification::centredLeft);
         }
     }
 }

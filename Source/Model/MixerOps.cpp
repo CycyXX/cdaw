@@ -117,6 +117,27 @@ namespace cdaw::MixerOps
         return true;
     }
 
+    te::Plugin* getInstrument (te::PluginList& list)
+    {
+        for (auto p : list.getPlugins())
+            if (isInsertPlugin (*p) && p->isSynth())
+                return p;
+
+        for (auto p : list.getPlugins())
+            if (isInsertPlugin (*p))
+                return p->isMissing() ? p : nullptr;
+
+        return nullptr;
+    }
+
+    void setInstrument (te::PluginList& list, te::Plugin::Ptr instrument)
+    {
+        if (te::Plugin::Ptr old = getInstrument (list))
+            old->deleteFromParent();
+
+        list.insertPlugin (instrument, 0, nullptr);
+    }
+
     juce::Array<te::Plugin*> getInserts (te::Track& track)
     {
         juce::Array<te::Plugin*> result;

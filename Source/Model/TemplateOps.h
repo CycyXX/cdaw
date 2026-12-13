@@ -10,7 +10,7 @@ namespace cdaw
         routing, sends and FX returns, plugins with their settings, inputs, tempo and signature.
         A track preset (TrackPresets\<Name>.cdawtrack) is one track, or a folder with the tracks in
         it, with its plugins and sends. Both leave out clips, markers, song sections, automation,
-        freezes and the song's notes. Both live in %APPDATA%\CDAW. */
+        freezes and the song's notes. Both live in CDAW's settings folder. */
     namespace TemplateOps
     {
         inline constexpr const char* templateSuffix = ".cdawtemplate";

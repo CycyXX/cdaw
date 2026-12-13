@@ -43,7 +43,7 @@ namespace cdaw
 
     private:
         EditViewState& viewState;
-        Page page = Page::editor;
+        Page page = Page::editor;   // MainComponent shows the mixer first
         std::unique_ptr<PianoRoll> pianoRoll;
         std::unique_ptr<MixerView> mixer;
         std::unique_ptr<NotesPage> notes;

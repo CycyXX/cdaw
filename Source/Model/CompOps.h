@@ -61,14 +61,30 @@ namespace cdaw
         void stepTake (te::Clip&, int direction);
 
         /** Called when a recording lands: whatever it overlaps on its track becomes takes in the
-            recording's lanes, and the recording plays over the range it covers. */
-        void absorbRecording (te::Clip& recorded);
+            recording's lanes, and the recording plays over the range it covers.
+            Returns the first lane of the recording's own takes (0 when it covered nothing: all of
+            its lanes are its own); the lanes below it hold what was there before. */
+        int absorbRecording (te::Clip& recorded);
+
+        /** Takes the recording back: where it has just been recorded over older material, that
+            material plays again (the best lane below `firstRecordedRow` that has something for each
+            part) and the recording's takes are forgotten. Parts with nothing underneath are deleted.
+            False, with nothing changed, if there is nothing to fall back to or the clip doesn't play
+            the recording: delete it like any clip. */
+        bool discardRecording (te::Clip&, int firstRecordedRow);
 
         /** The clip and the pieces around it that form one comp: touching it and sharing takes with it. */
         juce::ReferenceCountedArray<te::Clip> getComp (te::Clip&);
 
         /** Creates one new track per take under the clip's track, each with the whole take. */
         juce::Array<te::Clip*> unpackTakesToTracks (te::Clip&);
+
+        /** Call after the end(s) of a clip with takes were trimmed in, from the range `before` it had:
+            the time it no longer covers plays the next take that has material there, instead of going
+            silent (lanes below the one that played first, then those above). Where no take has material
+            it stays empty. Returns the clip that is now the trimmed piece: trimming the start leaves
+            the freed time in the original clip's place. */
+        te::Clip::Ptr revealAfterTrim (te::Clip& trimmed, te::TimeRange before);
 
         /** Forgets the take list (what's playing stays). Audio files are kept on disk. */
         void removeTakes (te::Clip&);

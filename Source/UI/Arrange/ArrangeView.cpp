@@ -8,6 +8,7 @@
 #include "../../Model/GroupEdit.h"
 #include "../../Model/ProjectSession.h"
 #include "../../Model/TrackOps.h"
+#include "../Common/ColourMenu.h"
 #include "../Project/TemplateDialogs.h"
 
 namespace cdaw
@@ -535,10 +536,19 @@ namespace cdaw
         laneDragTrack = &track;
         laneDrag = LaneDrag::none;
 
+        // A palette whose release never arrived (its clip was rebuilt under the mouse) goes with the next click.
+        if (! e.mods.isPopupMenu() && rightPressActive)
+        {
+            holdTimer.stopTimer();
+            toolPalette.reset();
+            rightPressActive = false;
+        }
+
         if (e.mods.isPopupMenu())
         {
             sm.selectOnly (&track);
-            showTrackMenu (track);
+            te::Track::Ptr held = &track;
+            beginRightPress (e, [this, held] { showTrackMenu (*held); });
             return;
         }
 
@@ -571,8 +581,69 @@ namespace cdaw
         }
     }
 
+    void ArrangeView::beginRightPress (const juce::MouseEvent& e, std::function<void()> onQuickClick)
+    {
+        toolPalette.reset();
+        rightPressAction = std::move (onQuickClick);
+        rightPressAt = e.getPosition();
+        rightPressActive = true;
+        holdTimer.onHold = [this] { showToolPalette(); };
+        holdTimer.startTimer (rightHoldMs);
+    }
+
+    void ArrangeView::showToolPalette()
+    {
+        if (! rightPressActive)
+            return;
+
+        rightPressAction = {};      // held: the menu stays shut
+        toolPalette = std::make_unique<ToolPalette> (viewState.tool.get());
+        addAndMakeVisible (*toolPalette);
+        toolPalette->placeAt (rightPressAt, getLocalBounds());
+        toolPalette->toFront (false);
+        toolPalette->trackMouse (rightPressAt);
+    }
+
+    void ArrangeView::dragRightPress (const juce::MouseEvent& e)
+    {
+        if (toolPalette != nullptr)
+            toolPalette->trackMouse (e.getPosition());
+    }
+
+    void ArrangeView::endRightPress (const juce::MouseEvent& e)
+    {
+        if (! rightPressActive)
+            return;
+
+        rightPressActive = false;
+        holdTimer.stopTimer();
+
+        if (toolPalette != nullptr)
+        {
+            const int tool = toolPalette->getToolAt (e.getPosition());
+            toolPalette.reset();
+
+            if (tool >= 0)
+                viewState.tool = tool;
+
+            return;
+        }
+
+        auto action = std::move (rightPressAction);
+        rightPressAction = {};
+
+        if (action)
+            action();
+    }
+
     void ArrangeView::laneMouseDrag (te::Track&, const juce::MouseEvent& e)
     {
+        if (e.mods.isPopupMenu())
+        {
+            dragRightPress (e);
+            return;
+        }
+
         auto t = viewState.xToTime (e.x - lanesArea.getX());
         auto snapped = e.mods.isShiftDown() ? t : viewState.snap (t);
 
@@ -612,6 +683,12 @@ namespace cdaw
 
     void ArrangeView::laneMouseUp (te::Track&, const juce::MouseEvent& e)
     {
+        if (e.mods.isPopupMenu())
+        {
+            endRightPress (e);
+            return;
+        }
+
         auto& sm = viewState.selectionManager;
 
         if (laneDrag == LaneDrag::rubberBand && e.mouseWasDraggedSinceMouseDown())
@@ -699,22 +776,6 @@ namespace cdaw
         add ("Add Group Track", CommandIDs::addGroupTrack);
         add ("Add Folder Track", CommandIDs::addFolderTrack);
         m.showMenuAsync ({});
-    }
-
-    static juce::PopupMenu createColourMenu (std::function<void (juce::Colour)> apply)
-    {
-        juce::PopupMenu m;
-
-        for (int i = 0; i < Palette::trackColours.size(); ++i)
-        {
-            auto c = Palette::trackColours[i];
-            juce::PopupMenu::Item item ("Colour " + juce::String (i + 1));
-            item.setColour (c);
-            item.setAction ([apply, c] { apply (c); });
-            m.addItem (item);
-        }
-
-        return m;
     }
 
     void ArrangeView::showClipMenu (te::Clip& clip)

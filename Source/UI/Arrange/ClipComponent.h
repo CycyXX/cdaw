@@ -107,6 +107,7 @@ namespace cdaw
             te::Clip::Ptr clip;
             float startGainDb = 0.0f;
             te::TimeDuration startOffset;
+            te::TimeRange startRange;       // where it was, to see what a trim freed
         };
 
         std::vector<LinkedClip> linkedClips;

@@ -6,6 +6,7 @@ namespace cdaw
 {
     class StatusBar;
     class TransportBar;
+    class ClipInfoBar;
     class ArrangeView;
     class ProjectSession;
     class InspectorPanel;
@@ -49,7 +50,8 @@ namespace cdaw
         void openProjectDialog();
         /** Imports a Cubase project (.cpr) as a new CDAW project and opens it, with progress.
             `matchSimilarPlugins`: see CubaseProject::ImportOptions. */
-        void importCubaseProject (const juce::File& source, bool matchSimilarPlugins);
+        /** projectName empty = named after the .cpr file. */
+        void importCubaseProject (const juce::File& source, bool matchSimilarPlugins, const juce::String& projectName = {});
 
         // ApplicationCommandTarget
         juce::ApplicationCommandTarget* getNextCommandTarget() override  { return nullptr; }
@@ -66,6 +68,7 @@ namespace cdaw
         juce::MenuBarComponent menuBar { this };
         std::unique_ptr<StatusBar> statusBar;
         std::unique_ptr<TransportBar> transportBar;
+        std::unique_ptr<ClipInfoBar> clipInfoBar;
         std::unique_ptr<ArrangeView> arrangeView;
         std::unique_ptr<InspectorPanel> inspector;
         bool showInspector = true;

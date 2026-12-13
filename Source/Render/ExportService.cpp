@@ -35,6 +35,15 @@ namespace cdaw::ExportService
         return getAudioFormat (engine, f) != nullptr;
     }
 
+    juce::String getMp3Hint()
+    {
+       #if JUCE_LINUX
+        return "install LAME: the libmp3lame.so.0 package, e.g. lame-libs";
+       #else
+        return "put " + te::LibLameEncoderAudioFormat::getDefaultLibraryName() + " next to CDAW";
+       #endif
+    }
+
     te::TimeRange getRenderRange (te::Edit& edit, const Options& o)
     {
         if (o.range == Range::loop)

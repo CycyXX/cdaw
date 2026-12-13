@@ -23,6 +23,18 @@
 
 namespace cdaw
 {
+    namespace
+    {
+        /** JUCE's X11 code reports the numpad keys as the plain characters ('*', '/', '0'...), so on
+            Linux the KeyPress::numberPad* codes never match what's pressed. Bind the characters too. */
+        void addLinuxNumpadKey ([[maybe_unused]] juce::ApplicationCommandInfo& info, [[maybe_unused]] int character)
+        {
+           #if JUCE_LINUX
+            info.addDefaultKeypress (character, 0);
+           #endif
+        }
+    }
+
     void MainComponent::getAllCommands (juce::Array<juce::CommandID>& c)
     {
         const juce::CommandID ids[] = {
@@ -114,8 +126,8 @@ namespace cdaw
             case CommandIDs::saveNewVersion:      set ("Save New Version...", "Save as the next numbered version (Song_02, Song_03 ...) beside this one, with a note on what changed", CommandCategories::file, hasSession); info.addDefaultKeypress ('s', ctrl | alt); break;
             case CommandIDs::saveAsTemplate:      set ("Save as Template...", "Save this project's tracks, routing and plugins (without clips) as a template for new projects", CommandCategories::file, hasSession); break;
             case CommandIDs::revealProjectFolder: set ("Show Project Folder", "Open the project folder in Explorer", CommandCategories::file, hasSession); break;
-            case CommandIDs::showAudioSettings:   set ("Audio Settings...", "Audio device, sample rate and buffer size", CommandCategories::file); break;
-            case CommandIDs::reconnectAudioDevice: set ("Reconnect Audio Device", "Open the chosen audio interface again (e.g. after another program released it)", CommandCategories::file); break;
+            case CommandIDs::showAudioSettings:   set ("Audio Settings...", "Audio device, sample rate and channels", CommandCategories::audio); break;
+            case CommandIDs::reconnectAudioDevice: set ("Reconnect Audio Device", "Open the chosen audio interface again (e.g. after another program released it)", CommandCategories::audio); break;
             case CommandIDs::showPreferences:     set ("Preferences...", "Audio, MIDI, recording, plugins and shortcuts", CommandCategories::file); info.addDefaultKeypress (',', ctrl); break;
             case CommandIDs::importAudio:         set ("Import Audio...", "Import audio files at the playhead", CommandCategories::file, hasSession); info.addDefaultKeypress ('i', ctrl); break;
             case CommandIDs::importMidi:          set ("Import MIDI File...", "Import a MIDI file at the playhead", CommandCategories::file, hasSession); info.addDefaultKeypress ('i', ctrl | shift); break;
@@ -168,10 +180,11 @@ namespace cdaw
 
             // Transport
             case CommandIDs::playStop:            set ("Play / Stop", "Start or stop playback", CommandCategories::transport, hasSession); info.addDefaultKeypress (KP::spaceKey, 0); break;
-            case CommandIDs::stop:                set ("Stop", "Stop (press again to return to start)", CommandCategories::transport, hasSession); info.addDefaultKeypress (KP::numberPad0, 0); break;
+            case CommandIDs::stop:                set ("Stop", "Stop (press again to return to start)", CommandCategories::transport, hasSession); info.addDefaultKeypress (KP::numberPad0, 0); addLinuxNumpadKey (info, '0'); break;
             case CommandIDs::record:
                 set ("Record", "Start / stop recording on armed tracks", CommandCategories::transport, hasSession);
                 info.addDefaultKeypress (KP::numberPadMultiply, 0);
+                addLinuxNumpadKey (info, '*');
                 info.addDefaultKeypress ('r', ctrl);
                 break;
             case CommandIDs::abortRecording:      set ("Abort Recording", "Stop recording and discard what was recorded", CommandCategories::transport, hasSession && s->getTransport().isRecording()); info.addDefaultKeypress ('r', ctrl | shift); break;
@@ -181,6 +194,7 @@ namespace cdaw
                 set ("Loop", "Toggle loop (cycle) playback", CommandCategories::transport, hasSession);
                 info.setTicked (hasSession && s->getTransport().looping.get());
                 info.addDefaultKeypress (KP::numberPadDivide, 0);
+                addLinuxNumpadKey (info, '/');
                 info.addDefaultKeypress ('l', 0);
                 break;
             case CommandIDs::togglePunch:
@@ -363,7 +377,21 @@ namespace cdaw
         {
             edit.getUndoManager().beginNewTransaction ("Delete clips");
             sm.deselectAll();
-            ClipOps::deleteClips (clips);
+
+            // A recording made over older material: deleting it brings that material back.
+            juce::ReferenceCountedArray<te::Clip> held;
+            for (auto c : clips)
+                held.add (c);
+
+            juce::Array<te::Clip*> plain;
+
+            for (auto c : held)
+                if (c->state.getParent().isValid() && ! CompOps::discardRecording (*c, s->getRecordedFirstRow (*c)))
+                    plain.add (c);
+
+            // Putting the old material back can have merged or removed some of the others.
+            plain.removeIf ([] (te::Clip* c) { return ! c->state.getParent().isValid(); });
+            ClipOps::deleteClips (plain);
         }
         else if (s->getViewState().hasRange())
         {

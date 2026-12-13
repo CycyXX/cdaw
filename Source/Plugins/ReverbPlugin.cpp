@@ -27,7 +27,8 @@ namespace cdaw
     te::ParameterWithStateValue& ReverbPlugin::parameter (CVerbParameters::ID id)
     {
         te::ParameterWithStateValue* all[CVerbParameters::count] { &mix, &preDelay, &size, &decay, &diffusion, &modulation, &lowDecay, &highDecay,
-                                                                   &dampFreq, &early, &width, &preLowCut, &preHighCut, &postLowCut, &postHighCut, &freeze };
+                                                                   &dampFreq, &early, &width, &preLowCut, &preHighCut, &postLowCut, &postHighCut, &freeze,
+                                                                   &type, &character, &variation, &pitch, &duck };
         return *all[id];
     }
 

@@ -10,7 +10,7 @@ namespace cdaw
     LowerZone::LowerZone (EditViewState& vs) : viewState (vs)
     {
         setOpaque (true);   // paint() fills the whole component
-        for (auto* b : { &editorTab, &mixerTab, &notesTab })
+        for (auto* b : { &mixerTab, &editorTab, &notesTab })
         {
             b->setClickingTogglesState (false);
             b->setColour (juce::TextButton::buttonOnColourId, Palette::accentDim);
@@ -121,9 +121,9 @@ namespace cdaw
     {
         auto r = getLocalBounds().withTrimmedTop (3);
         auto tabs = r.removeFromTop (tabBarHeight).reduced (4, 2);
-        editorTab.setBounds (tabs.removeFromLeft (80));
-        tabs.removeFromLeft (4);
         mixerTab.setBounds (tabs.removeFromLeft (80));
+        tabs.removeFromLeft (4);
+        editorTab.setBounds (tabs.removeFromLeft (80));
         tabs.removeFromLeft (4);
         notesTab.setBounds (tabs.removeFromLeft (80));
         closeButton.setBounds (tabs.removeFromRight (26));

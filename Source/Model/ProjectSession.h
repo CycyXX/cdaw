@@ -69,6 +69,10 @@ namespace cdaw
             Returns true if it was recording. */
         bool stopRecordingKeepingTakes();
 
+        /** For a clip the last recording produced: the first lane of that recording's takes, if it was
+            recorded over older material (see CompOps::absorbRecording); otherwise 0. */
+        int getRecordedFirstRow (const te::Clip&) const;
+
         /** Whether a project file (or the autosave to recover from) can be read, without loading
             its plugins. A file that doesn't exist yet counts as readable (a new project). */
         /** The project file a "Save As" should write for what the user picked in the file dialog.
@@ -105,6 +109,11 @@ namespace cdaw
 
         std::unique_ptr<te::Edit> edit;
         te::SelectionManager selectionManager { engine };
+
+        // The last recording: its clips are selected when it ends; where it went over older material,
+        // the lane its own takes start at (by clip ID), so Delete can bring the old material back.
+        std::map<juce::String, int> recordedFirstRow;
+        bool selectedRecording = false;
         std::unique_ptr<EditViewState> viewState;
         std::unique_ptr<MasterAnalyser> analyser;
 
@@ -125,6 +134,7 @@ namespace cdaw
 
         // A recording over something already on the track lands as a new take: Tracktion leaves the
         // old clips alone (overlay mode, just for this moment), then CompOps gathers them up.
+        void recordingStarted (te::SyncPoint, std::optional<te::TimeRange>) override;
         void recordingAboutToStop (te::InputDeviceInstance&, te::EditItemID) override;
         void recordingFinished (te::InputDeviceInstance&, te::EditItemID, const te::Clip::Array&) override;
 
